@@ -142,7 +142,11 @@ async function lerConfig() {
     return (await lerArquivo('config.json', null))?.conteudo || null;
   } catch (erro) {
     if (![403, 429].includes(erro.status)) throw erro;
-    return lerReserva('config.json');
+    // 404 é o normal quando as senhas ainda não foram criadas.
+    return lerReserva('config.json').catch((falha) => {
+      if (falha.status === 404) return null;
+      throw falha;
+    });
   }
 }
 
