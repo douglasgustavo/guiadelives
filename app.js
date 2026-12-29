@@ -221,6 +221,8 @@ function desenhar() {
     .sort((a, b) => b.concluidoEm.localeCompare(a.concluidoEm));
   preencher('#lista-pendentes', '#total-pendentes', pendentes, 'Nenhuma live pendente.');
   preencher('#lista-concluidos', '#total-concluidos', concluidos, 'Nenhuma live concluída ainda.');
+  $('#resumo-pendentes').textContent = pendentes.length;
+  $('#resumo-concluidos').textContent = concluidos.length;
   formItem.hidden = !token;
   $('#botao-acesso').textContent = token ? 'Sair' : 'Entrar';
 }
