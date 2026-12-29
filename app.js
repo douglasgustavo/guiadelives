@@ -7,9 +7,9 @@ const BRANCH_SITE = 'main';
 const ITERACOES = 600000;
 const API = `https://api.github.com/repos/${REPO}`;
 const CHAVE_SESSAO = 'guiadelives-token';
-// Intervalos da atualização automática. Sem token, o GitHub permite só 60 consultas por hora.
-const INTERVALO_EDITOR = 10000;
-const INTERVALO_VISITANTE = 90000;
+// Atualização automática. Sem token, o GitHub permite só 60 consultas por hora;
+// esgotado o limite, a página usa a cópia "raw" até ele ser renovado.
+const INTERVALO = 10000;
 
 const $ = (seletor) => document.querySelector(seletor);
 const formItem = $('#form-item');
@@ -23,6 +23,7 @@ let ocupado = false;
 let versao = 0; // muda a cada salvamento, para descartar leituras antigas
 let ultimaConsulta = 0;
 let consultando = false;
+let limiteAte = 0; // até quando o limite sem token está esgotado
 
 // ---------- Criptografia ----------
 // A senha não é guardada em lugar nenhum: ela só serve para abrir o token cifrado.
@@ -75,7 +76,12 @@ async function github(caminho, { metodo = 'GET', corpo, chave = token } = {}) {
   const resposta = await fetch(API + caminho, {
     method: metodo, headers, cache: 'no-store', body: corpo && JSON.stringify(corpo),
   });
-  if (!resposta.ok) throw new ErroGitHub(resposta.status);
+  if (!resposta.ok) {
+    if (!chave && [403, 429].includes(resposta.status)) {
+      limiteAte = Number(resposta.headers.get('x-ratelimit-reset')) * 1000 || Date.now() + 60000;
+    }
+    throw new ErroGitHub(resposta.status);
+  }
   return resposta.json();
 }
 
@@ -433,13 +439,18 @@ async function atualizar() {
     if (!config) config = (await lerArquivo('config.json', token, false).catch(() => null))?.conteudo || null;
     let dados;
     let atrasada = false;
-    try {
-      dados = (await lerArquivo('data.json', token, false))?.conteudo;
-    } catch (erro) {
-      if (token || ![403, 429].includes(erro.status)) throw erro;
-      dados = await lerReserva();
+    // Com o limite esgotado, nem adianta chamar a API.
+    if (!token && Date.now() < limiteAte) {
       atrasada = true;
+    } else {
+      try {
+        dados = (await lerArquivo('data.json', token, false))?.conteudo;
+      } catch (erro) {
+        if (token || ![403, 429].includes(erro.status)) throw erro;
+        atrasada = true;
+      }
     }
+    if (atrasada) dados = await lerReserva();
     if (ocupado || antes !== versao) return;
     // A reserva só vale se for mais nova, para nunca desfazer o que já está na tela.
     const serve = !atrasada || (dados?.atualizadoEm || '') > carimbo;
@@ -451,7 +462,7 @@ async function atualizar() {
         desenhar();
       }
     }
-    marcarSincronia(atrasada ? `Conferido às ${hora()} (limite do GitHub: pode atrasar 5 min)` : undefined);
+    marcarSincronia(atrasada ? `Conferido às ${hora()}. Limite do GitHub: pode atrasar 5 min. Entre com a senha para atualizar em 10 s.` : undefined);
     if (config) avisar('');
   } catch (erro) {
     if (erro.status === 401) {
@@ -465,9 +476,7 @@ async function atualizar() {
 }
 
 function agendarAtualizacao() {
-  setInterval(() => {
-    if (Date.now() - ultimaConsulta >= (token ? INTERVALO_EDITOR : INTERVALO_VISITANTE)) atualizar();
-  }, 5000);
+  setInterval(atualizar, INTERVALO);
   // Ao voltar para a aba ou para o aplicativo, atualiza logo.
   const aoVoltar = () => {
     if (Date.now() - ultimaConsulta >= 5000) atualizar();
