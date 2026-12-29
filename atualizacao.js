@@ -23,7 +23,7 @@
 
   // Não recarrega enquanto há algo que se perderia.
   const emUso = () => ocupado || editando !== null || document.querySelector('dialog[open]') !== null
-    || ['titulo', 'link', 'sugeridoPor', 'descricao'].some((nome) => formItem[nome].value !== '');
+    || ['titulo', 'link', 'sugeridoPor', 'tags', 'descricao'].some((nome) => formItem[nome].value !== '');
 
   async function resumir(texto) {
     const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(texto));

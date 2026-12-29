@@ -33,6 +33,8 @@
       <button type="button" id="botao-atualizar" class="botao secundario">Atualizar agora</button>
     </p>
 
+    <nav id="filtro-tags" class="filtro-tags" aria-label="Filtrar por tag" hidden></nav>
+
     <div class="resumo">
       <button type="button" class="resumo-item pendente" data-lista="pendentes" aria-pressed="true"><strong id="resumo-pendentes">0</strong> <span>pendentes</span></button>
       <button type="button" class="resumo-item concluido" data-lista="concluidos" aria-pressed="false"><strong id="resumo-concluidos">0</strong> <span>concluídas</span></button>
@@ -50,6 +52,9 @@
       </label>
       <label class="campo">Sugerido por: (opcional)
         <input name="sugeridoPor" type="text" maxlength="80" autocomplete="off">
+      </label>
+      <label class="campo largo">Tags (opcional, separadas por vírgula)
+        <input name="tags" type="text" maxlength="200" autocomplete="off" placeholder="GTA VI, carros, easter egg">
       </label>
       <label class="campo largo">Descrição (opcional, aceita Markdown)
         <textarea name="descricao" rows="5" maxlength="5000" placeholder="**negrito**, *itálico*, - lista, [link](https://...)"></textarea>

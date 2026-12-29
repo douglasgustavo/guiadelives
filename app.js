@@ -25,6 +25,7 @@ sessionStorage.removeItem(CHAVE_SESSAO);
 let config = null;
 let itens = [];
 let historico = [];
+let filtro = ''; // tag escolhida; vazio mostra todos os cartões
 const cacheLeitura = new Map(); // nome do arquivo -> { etag, chave, valor }
 let editando = null;
 let ocupado = false;
@@ -176,7 +177,8 @@ async function garantirBranchDados(chave) {
   }
 }
 
-const CAMPOS = { titulo: 'Título', link: 'Link', sugeridoPor: 'Sugerido por', descricao: 'Descrição' };
+const CAMPOS = { titulo: 'Título', link: 'Link', sugeridoPor: 'Sugerido por', tags: 'Tags', descricao: 'Descrição' };
+const comoTexto = (valor) => (Array.isArray(valor) ? valor.join(', ') : valor || '');
 const resumir = (texto) => (texto ? (texto.length > 150 ? `${texto.slice(0, 150)}…` : texto) : '(vazio)');
 
 /** Entrada do histórico para o cartão alterado, ou null se nada mudou. */
@@ -185,8 +187,8 @@ function registro(antes, depois, id, acao) {
   const d = depois.find((i) => i.id === id);
   if (JSON.stringify(a) === JSON.stringify(d)) return null;
   const detalhes = a && d
-    ? Object.entries(CAMPOS).filter(([c]) => (a[c] || '') !== (d[c] || ''))
-      .map(([c, nome]) => `${nome}: ${resumir(a[c])} → ${resumir(d[c])}`)
+    ? Object.entries(CAMPOS).filter(([c]) => comoTexto(a[c]) !== comoTexto(d[c]))
+      .map(([c, nome]) => `${nome}: ${resumir(comoTexto(a[c]))} → ${resumir(comoTexto(d[c]))}`)
     : [];
   return { quando: new Date().toISOString(), acao, cartao: (d || a).titulo, detalhes };
 }
@@ -273,13 +275,51 @@ function ordenarPendentes(lista) {
     .map(({ item }) => item);
 }
 
-/** Troca um pendente de lugar com o vizinho (-1 sobe, 1 desce). */
-function mover(id, passo) {
+/** Tags digitadas: sem repetir (ignora maiúsculas), no máximo 10. */
+function lerTags(texto) {
+  const unicas = new Map();
+  for (const parte of texto.split(',')) {
+    const tag = parte.trim().slice(0, 30);
+    if (tag && !unicas.has(tag.toLowerCase())) unicas.set(tag.toLowerCase(), tag);
+  }
+  return [...unicas.values()].slice(0, 10);
+}
+
+const temTag = (item, tag) => (item.tags || []).some((t) => t.toLowerCase() === tag.toLowerCase());
+
+function filtrarPor(tag) {
+  filtro = tag;
+  desenhar();
+}
+
+function botaoTag(tag, rotulo = tag) {
+  return elemento('button', {
+    type: 'button', className: 'tag', textContent: rotulo,
+    ariaPressed: String(tag.toLowerCase() === filtro.toLowerCase()), onclick: () => filtrarPor(tag),
+  });
+}
+
+function desenharTags(visiveis) {
+  const todas = lerTodasTags(visiveis);
+  $('#filtro-tags').hidden = !todas.length;
+  $('#filtro-tags').replaceChildren(...(todas.length ? [botaoTag('', 'Todos'), ...todas.map((t) => botaoTag(t))] : []));
+}
+
+function lerTodasTags(lista) {
+  const unicas = new Map();
+  for (const tag of lista.flatMap((i) => i.tags || [])) {
+    if (!unicas.has(tag.toLowerCase())) unicas.set(tag.toLowerCase(), tag);
+  }
+  return [...unicas.values()].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+}
+
+/** Troca dois pendentes de lugar. */
+function mover(id, outroId) {
   return alterar((lista) => {
     const ordem = ordenarPendentes(lista).map((i) => i.id);
     const de = ordem.indexOf(id);
-    const para = de + passo;
-    if (de < 0 || para < 0 || para >= ordem.length) return lista;
+    const para = ordem.indexOf(outroId);
+    if (de < 0 || para < 0) return lista;
     [ordem[de], ordem[para]] = [ordem[para], ordem[de]];
     return lista.map((i) => (ordem.includes(i.id) ? { ...i, posicao: ordem.length - ordem.indexOf(i.id) } : i));
   }, 'Mudou a ordem', id);
@@ -295,6 +335,7 @@ function criarItem(item, indice, todos) {
   if (item.concluidoEm) meta.append(elemento('span', { textContent: `Concluída em ${formatarData(item.concluidoEm)}` }));
 
   const li = elemento('li', { className: 'item' }, elemento('p', { className: 'item-titulo', textContent: item.titulo }), meta);
+  if (item.tags?.length) li.append(elemento('div', { className: 'tags' }, ...item.tags.map((t) => botaoTag(t))));
   if (item.descricao) li.append(elemento('div', { className: 'descricao' }, ...markdown(item.descricao)));
   if (sessao?.papel !== 'editor') return li;
 
@@ -305,8 +346,8 @@ function criarItem(item, indice, todos) {
       concluido ? 'Reabriu' : 'Concluiu', item.id,
     )),
     ...(concluido ? [] : [
-      Object.assign(botaoAcao('↑ Subir', item.titulo, () => mover(item.id, -1)), { disabled: indice === 0 }),
-      Object.assign(botaoAcao('↓ Descer', item.titulo, () => mover(item.id, 1)), { disabled: indice === todos.length - 1 }),
+      Object.assign(botaoAcao('↑ Subir', item.titulo, () => mover(item.id, todos[indice - 1].id)), { disabled: indice === 0 }),
+      Object.assign(botaoAcao('↓ Descer', item.titulo, () => mover(item.id, todos[indice + 1].id)), { disabled: indice === todos.length - 1 }),
     ]),
     botaoAcao('Editar', item.titulo, () => editar(item)),
     botaoAcao('Excluir', item.titulo, () => {
@@ -348,8 +389,12 @@ function desenhar() {
   const editor = sessao?.papel === 'editor';
   $('main').classList.toggle('bloqueado', bloqueado);
   $('#bloqueio').hidden = !bloqueado;
-  const pendentes = bloqueado ? [] : ordenarPendentes(itens);
-  const concluidos = bloqueado ? [] : itens.filter((i) => i.concluidoEm)
+  // A tag filtrada pode ter sido removida (ou a página bloqueada).
+  if (filtro && (bloqueado || !itens.some((i) => temTag(i, filtro)))) filtro = '';
+  desenharTags(bloqueado ? [] : itens);
+  const passa = (item) => !filtro || temTag(item, filtro);
+  const pendentes = bloqueado ? [] : ordenarPendentes(itens).filter(passa);
+  const concluidos = bloqueado ? [] : itens.filter((i) => i.concluidoEm && passa(i))
     .sort((a, b) => b.concluidoEm.localeCompare(a.concluidoEm));
   preencher('#lista-pendentes', '#total-pendentes', pendentes, 'Nenhuma live pendente.');
   preencher('#lista-concluidos', '#total-concluidos', concluidos, 'Nenhuma live concluída ainda.');
@@ -375,6 +420,7 @@ function editar(item) {
   formItem.link.value = item.link || '';
   formItem.descricao.value = item.descricao || '';
   formItem.sugeridoPor.value = item.sugeridoPor || '';
+  formItem.tags.value = comoTexto(item.tags);
   $('#titulo-form').textContent = 'Editar live';
   $('#botao-salvar').textContent = 'Salvar alterações';
   $('#botao-cancelar').hidden = false;
@@ -615,14 +661,20 @@ formItem.addEventListener('submit', async (evento) => {
   if (!titulo) return avisar('Informe um título.', true);
   if (link && !linkSeguro(link)) return avisar('O link deve começar com http:// ou https://', true);
 
-  const campos = { titulo, link, sugeridoPor: formItem.sugeridoPor.value.trim(), descricao: formItem.descricao.value.trim() };
+  const tags = lerTags(formItem.tags.value);
+  // Sem tags o campo nem é gravado, para os cartões ficarem como antes.
+  const campos = { titulo, link, sugeridoPor: formItem.sugeridoPor.value.trim(), descricao: formItem.descricao.value.trim(), tags: tags.length ? tags : undefined };
   const id = editando;
   const novo = { id: crypto.randomUUID(), ...campos, concluidoEm: null, posicao: Date.now(), criadoEm: new Date().toISOString() };
   const salvou = await alterar(
     (lista) => (id ? lista.map((i) => (i.id === id ? { ...i, ...campos } : i)) : [...lista, novo]),
     id ? 'Editou' : 'Adicionou', id || novo.id,
   );
-  if (salvou) limparFormulario();
+  if (salvou) {
+    limparFormulario();
+    // Não esconde o cartão que acabou de ser salvo.
+    if (filtro && !temTag(campos, filtro)) filtrarPor('');
+  }
 });
 
 $('#botao-cancelar').addEventListener('click', limparFormulario);
