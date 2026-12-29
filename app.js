@@ -17,6 +17,7 @@ const formItem = $('#form-item');
 let token = sessionStorage.getItem(CHAVE_SESSAO);
 let config = null;
 let itens = [];
+let carimbo = ''; // data do último salvamento presente na tela
 let editando = null;
 let ocupado = false;
 let versao = 0; // muda a cada salvamento, para descartar leituras antigas
@@ -129,8 +130,11 @@ async function alterar(mudanca, mensagem) {
       const atual = await lerArquivo('data.json');
       const novos = mudanca(atual ? atual.conteudo.itens : []);
       try {
-        await gravarArquivo('data.json', { itens: novos }, atual?.sha, mensagem);
+        const atualizadoEm = new Date().toISOString();
+        await gravarArquivo('data.json', { itens: novos, atualizadoEm }, atual?.sha, mensagem);
         itens = novos;
+        carimbo = atualizadoEm;
+        marcarSincronia();
         versao++;
         break;
       } catch (erro) {
@@ -400,7 +404,22 @@ for (const indicador of document.querySelectorAll('[data-lista]')) {
 async function carregarItens() {
   const arquivo = await lerArquivo('data.json');
   itens = arquivo?.conteudo.itens || [];
+  carimbo = arquivo?.conteudo.atualizadoEm || '';
+  marcarSincronia();
   desenhar();
+}
+
+const hora = () => new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+function marcarSincronia(texto = `Atualizado às ${hora()}`) {
+  $('#sincronia').textContent = texto;
+}
+
+/** Cópia "raw" do GitHub: não tem limite de consultas, mas pode atrasar até 5 minutos. */
+async function lerReserva() {
+  const resposta = await fetch(`https://raw.githubusercontent.com/${REPO}/${BRANCH_DADOS}/data.json`, { cache: 'no-store' });
+  if (!resposta.ok) throw new ErroGitHub(resposta.status);
+  return resposta.json();
 }
 
 /** Busca alterações feitas em outros navegadores e redesenha só se algo mudou. */
@@ -410,21 +429,36 @@ async function atualizar() {
   ultimaConsulta = Date.now();
   const antes = versao;
   try {
-    if (!config) config = (await lerArquivo('config.json', token, false))?.conteudo || null;
-    // Sem a reserva "raw": ela pode estar atrasada e desfazer o que já aparece na tela.
-    const arquivo = await lerArquivo('data.json', token, false);
-    const novos = arquivo?.conteudo.itens || [];
-    if (!ocupado && antes === versao && JSON.stringify(novos) !== JSON.stringify(itens)) {
-      itens = novos;
-      desenhar();
+    // Uma falha aqui não pode impedir a atualização da lista.
+    if (!config) config = (await lerArquivo('config.json', token, false).catch(() => null))?.conteudo || null;
+    let dados;
+    let atrasada = false;
+    try {
+      dados = (await lerArquivo('data.json', token, false))?.conteudo;
+    } catch (erro) {
+      if (token || ![403, 429].includes(erro.status)) throw erro;
+      dados = await lerReserva();
+      atrasada = true;
     }
+    if (ocupado || antes !== versao) return;
+    // A reserva só vale se for mais nova, para nunca desfazer o que já está na tela.
+    const serve = !atrasada || (dados?.atualizadoEm || '') > carimbo;
+    const novos = dados?.itens || [];
+    if (serve) {
+      carimbo = dados?.atualizadoEm || carimbo;
+      if (JSON.stringify(novos) !== JSON.stringify(itens)) {
+        itens = novos;
+        desenhar();
+      }
+    }
+    marcarSincronia(atrasada ? `Conferido às ${hora()} (limite do GitHub: pode atrasar 5 min)` : undefined);
     if (config) avisar('');
   } catch (erro) {
     if (erro.status === 401) {
       sair();
       avisar(erro.message, true);
     }
-    // Outras falhas são passageiras: tenta de novo no próximo ciclo.
+    marcarSincronia(`Falha ao atualizar às ${hora()}; tentando de novo`);
   } finally {
     consultando = false;
   }
@@ -434,10 +468,14 @@ function agendarAtualizacao() {
   setInterval(() => {
     if (Date.now() - ultimaConsulta >= (token ? INTERVALO_EDITOR : INTERVALO_VISITANTE)) atualizar();
   }, 5000);
-  // Ao voltar para a aba, atualiza logo.
-  document.addEventListener('visibilitychange', () => {
-    if (Date.now() - ultimaConsulta >= (token ? 2000 : 30000)) atualizar();
-  });
+  // Ao voltar para a aba ou para o aplicativo, atualiza logo.
+  const aoVoltar = () => {
+    if (Date.now() - ultimaConsulta >= 5000) atualizar();
+  };
+  document.addEventListener('visibilitychange', aoVoltar);
+  window.addEventListener('focus', aoVoltar);
+  window.addEventListener('pageshow', aoVoltar);
+  $('#botao-atualizar').addEventListener('click', atualizar);
 }
 
 async function iniciar() {
