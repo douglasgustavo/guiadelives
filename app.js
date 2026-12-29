@@ -606,9 +606,18 @@ for (const indicador of document.querySelectorAll('[data-lista]')) {
 
 async function carregarItens() {
   if (protegido() && !sessao) return desenhar();
-  const arquivo = await lerArquivo('data.json');
-  mostrar(await abrirDados(arquivo?.conteudo));
-  marcarSincronia();
+  let bruto;
+  let atrasada = false;
+  try {
+    bruto = (await lerArquivo('data.json'))?.conteudo;
+  } catch (erro) {
+    // Sem senha e com o limite esgotado, mostra a cópia "raw".
+    if (sessao || ![403, 429].includes(erro.status)) throw erro;
+    bruto = await lerReserva('data.json');
+    atrasada = true;
+  }
+  mostrar(await abrirDados(bruto));
+  marcarSincronia(atrasada ? `Conferido às ${hora()}. Limite do GitHub: pode atrasar 5 min.` : undefined);
   desenhar();
 }
 
