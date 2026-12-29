@@ -7,6 +7,9 @@ const BRANCH_SITE = 'main';
 const ITERACOES = 600000;
 const API = `https://api.github.com/repos/${REPO}`;
 const CHAVE_SESSAO = 'guiadelives-token';
+// Intervalos da atualização automática. Sem token, o GitHub permite só 60 consultas por hora.
+const INTERVALO_EDITOR = 10000;
+const INTERVALO_VISITANTE = 90000;
 
 const $ = (seletor) => document.querySelector(seletor);
 const formItem = $('#form-item');
@@ -16,6 +19,9 @@ let config = null;
 let itens = [];
 let editando = null;
 let ocupado = false;
+let versao = 0; // muda a cada salvamento, para descartar leituras antigas
+let ultimaConsulta = 0;
+let consultando = false;
 
 // ---------- Criptografia ----------
 // A senha não é guardada em lugar nenhum: ela só serve para abrir o token cifrado.
@@ -73,7 +79,7 @@ async function github(caminho, { metodo = 'GET', corpo, chave = token } = {}) {
 }
 
 /** Lê um JSON da branch de dados. Devolve { conteudo, sha } ou null se não existir. */
-async function lerArquivo(nome, chave = token) {
+async function lerArquivo(nome, chave = token, usarReserva = true) {
   try {
     const arquivo = await github(`/contents/${nome}?ref=${BRANCH_DADOS}`, { chave });
     const texto = new TextDecoder().decode(deBase64(arquivo.content.replace(/\s/g, '')));
@@ -81,7 +87,7 @@ async function lerArquivo(nome, chave = token) {
   } catch (erro) {
     if (erro.status === 404) return null;
     // Visitantes têm limite de 60 consultas por hora na API; usa o endereço "raw" como reserva.
-    if (!chave && erro.status === 403) {
+    if (usarReserva && !chave && erro.status === 403) {
       const resposta = await fetch(`https://raw.githubusercontent.com/${REPO}/${BRANCH_DADOS}/${nome}`, { cache: 'no-store' });
       if (resposta.ok) return { conteudo: await resposta.json() };
     }
@@ -125,6 +131,7 @@ async function alterar(mudanca, mensagem) {
       try {
         await gravarArquivo('data.json', { itens: novos }, atual?.sha, mensagem);
         itens = novos;
+        versao++;
         break;
       } catch (erro) {
         if (![409, 422].includes(erro.status) || tentativa === 3) throw erro;
@@ -347,7 +354,45 @@ async function carregarItens() {
   desenhar();
 }
 
+/** Busca alterações feitas em outros navegadores e redesenha só se algo mudou. */
+async function atualizar() {
+  if (document.hidden || ocupado || consultando) return;
+  consultando = true;
+  ultimaConsulta = Date.now();
+  const antes = versao;
+  try {
+    if (!config) config = (await lerArquivo('config.json', token, false))?.conteudo || null;
+    // Sem a reserva "raw": ela pode estar atrasada e desfazer o que já aparece na tela.
+    const arquivo = await lerArquivo('data.json', token, false);
+    const novos = arquivo?.conteudo.itens || [];
+    if (!ocupado && antes === versao && JSON.stringify(novos) !== JSON.stringify(itens)) {
+      itens = novos;
+      desenhar();
+    }
+    if (config) avisar('');
+  } catch (erro) {
+    if (erro.status === 401) {
+      sair();
+      avisar(erro.message, true);
+    }
+    // Outras falhas são passageiras: tenta de novo no próximo ciclo.
+  } finally {
+    consultando = false;
+  }
+}
+
+function agendarAtualizacao() {
+  setInterval(() => {
+    if (Date.now() - ultimaConsulta >= (token ? INTERVALO_EDITOR : INTERVALO_VISITANTE)) atualizar();
+  }, 5000);
+  // Ao voltar para a aba, atualiza logo.
+  document.addEventListener('visibilitychange', () => {
+    if (Date.now() - ultimaConsulta >= (token ? 2000 : 30000)) atualizar();
+  });
+}
+
 async function iniciar() {
+  ultimaConsulta = Date.now();
   desenhar();
   avisar('Carregando…');
   try {
@@ -360,4 +405,4 @@ async function iniciar() {
   }
 }
 
-iniciar();
+iniciar().finally(agendarAtualizacao);

@@ -2,6 +2,8 @@
 
 Lista de lives pendentes e concluídas, publicada no GitHub Pages. Qualquer pessoa vê a lista; quem tem a senha pode adicionar, editar, concluir, reabrir e excluir.
 
+A lista se atualiza sozinha: a cada 10 segundos para quem entrou com a senha e a cada 90 segundos para visitantes (limite da API do GitHub), além de quando a aba volta a ser exibida.
+
 A descrição de cada live aceita Markdown: títulos, negrito, itálico, riscado, listas, citações, código, linhas divisórias e links. HTML é exibido como texto, e imagens aparecem como link.
 
 ## Publicação
