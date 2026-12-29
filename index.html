@@ -27,6 +27,8 @@
       <p class="resumo-item concluido"><strong id="resumo-concluidos">0</strong> <span>concluídas</span></p>
     </div>
 
+    <button type="button" id="botao-nova" class="botao primario so-celular" aria-controls="form-item" hidden>+ Nova live</button>
+
     <form id="form-item" class="cartao form-item" hidden>
       <h2 id="titulo-form">Nova live</h2>
       <label class="campo largo">Título
@@ -35,8 +37,8 @@
       <label class="campo">Link (opcional)
         <input name="link" type="url" maxlength="500" placeholder="https://">
       </label>
-      <label class="campo">Data e hora (opcional)
-        <input name="quando" type="datetime-local">
+      <label class="campo">Data (opcional)
+        <input name="quando" type="date">
       </label>
       <label class="campo largo">Descrição (opcional, aceita Markdown)
         <textarea name="descricao" rows="5" maxlength="5000" placeholder="**negrito**, *itálico*, - lista, [link](https://...)"></textarea>
@@ -97,5 +99,6 @@
 
   <script src="markdown.js"></script>
   <script src="app.js"></script>
+  <script src="atualizacao.js"></script>
 </body>
 </html>

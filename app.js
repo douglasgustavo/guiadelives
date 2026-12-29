@@ -169,7 +169,9 @@ function elemento(tag, propriedades = {}, ...filhos) {
 }
 
 const linkSeguro = (link) => /^https?:\/\//i.test(link || '');
-const formatarData = (valor) => new Date(valor).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+const formatarData = (valor) => new Date(valor).toLocaleDateString('pt-BR');
+// Sem o "T00:00" a data seria lida em UTC e apareceria um dia antes no Brasil.
+const formatarDia = (valor) => formatarData(`${valor.slice(0, 10)}T00:00`);
 
 function botaoAcao(texto, titulo, acao, classe = '') {
   return elemento('button', {
@@ -180,7 +182,7 @@ function botaoAcao(texto, titulo, acao, classe = '') {
 
 function criarItem(item) {
   const meta = elemento('p', { className: 'item-meta' });
-  if (item.quando) meta.append(elemento('span', { textContent: formatarData(item.quando) }));
+  if (item.quando) meta.append(elemento('span', { textContent: formatarDia(item.quando) }));
   if (linkSeguro(item.link)) {
     meta.append(elemento('a', { href: item.link, target: '_blank', rel: 'noopener noreferrer', textContent: 'Abrir link' }));
   }
@@ -224,15 +226,23 @@ function desenhar() {
   $('#resumo-pendentes').textContent = pendentes.length;
   $('#resumo-concluidos').textContent = concluidos.length;
   formItem.hidden = !token;
+  $('#botao-nova').hidden = !token || formItem.classList.contains('aberto');
   $('#botao-acesso').textContent = token ? 'Sair' : 'Entrar';
 }
 
+/** Só tem efeito visual no celular; em telas largas o formulário fica sempre visível. */
+function abrirFormulario(aberto) {
+  formItem.classList.toggle('aberto', aberto);
+  $('#botao-nova').hidden = !token || aberto;
+}
+
 function editar(item) {
+  abrirFormulario(true);
   editando = item.id;
   formItem.titulo.value = item.titulo;
   formItem.link.value = item.link || '';
   formItem.descricao.value = item.descricao || '';
-  formItem.quando.value = item.quando || '';
+  formItem.quando.value = (item.quando || '').slice(0, 10);
   $('#titulo-form').textContent = 'Editar live';
   $('#botao-salvar').textContent = 'Salvar alterações';
   $('#botao-cancelar').hidden = false;
@@ -245,6 +255,7 @@ function limparFormulario() {
   $('#titulo-form').textContent = 'Nova live';
   $('#botao-salvar').textContent = 'Adicionar';
   $('#botao-cancelar').hidden = true;
+  abrirFormulario(false);
 }
 
 function entrar(novoToken) {
@@ -349,6 +360,11 @@ formItem.addEventListener('submit', async (evento) => {
 });
 
 $('#botao-cancelar').addEventListener('click', limparFormulario);
+$('#botao-nova').addEventListener('click', () => {
+  abrirFormulario(true);
+  $('#botao-cancelar').hidden = false;
+  formItem.titulo.focus();
+});
 
 async function carregarItens() {
   const arquivo = await lerArquivo('data.json');
