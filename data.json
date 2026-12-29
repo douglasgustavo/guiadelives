@@ -1,12 +1,3 @@
 {
-  "itens": [
-    {
-      "id": "d4327012-08ea-4321-a40d-ae6cc8d492e2",
-      "titulo": "teste",
-      "link": "",
-      "quando": "",
-      "descricao": "teste",
-      "concluidoEm": null
-    }
-  ]
+  "itens": []
 }
