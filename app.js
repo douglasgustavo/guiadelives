@@ -6,7 +6,7 @@ const BRANCH_DADOS = 'dados';
 const BRANCH_SITE = 'main';
 const ITERACOES = 600000;
 const API = `https://api.github.com/repos/${REPO}`;
-const CHAVE_SESSAO = 'guiadelives-sessao';
+const CHAVE_SESSAO = 'guiadelives-sessao-2';
 const MAXIMO_HISTORICO = 300;
 // Atualização automática. Com senha, cada leitura sem novidade responde 304, que não
 // conta no limite do GitHub. Sem token, são só 60 consultas por hora.
@@ -21,13 +21,11 @@ let config = null;
 let itens = [];
 let historico = [];
 const cacheLeitura = new Map(); // nome do arquivo -> { etag, chave, valor }
-let carimbo = ''; // data do último salvamento presente na tela
 let editando = null;
 let ocupado = false;
 let versao = 0; // muda a cada salvamento, para descartar leituras antigas
 let ultimaConsulta = 0;
 let consultando = false;
-let limiteAte = 0; // até quando o limite sem token está esgotado
 
 // ---------- Criptografia ----------
 // A senha não é guardada em lugar nenhum: ela só serve para abrir o token cifrado.
@@ -105,9 +103,6 @@ async function pedir(caminho, { metodo = 'GET', corpo, chave = sessao?.token, et
     method: metodo, headers, cache: 'no-store', body: corpo && JSON.stringify(corpo),
   });
   if (!resposta.ok && resposta.status !== 304) {
-    if (!chave && [403, 429].includes(resposta.status)) {
-      limiteAte = Number(resposta.headers.get('x-ratelimit-reset')) * 1000 || Date.now() + 60000;
-    }
     throw new ErroGitHub(resposta.status);
   }
   return resposta;
@@ -333,13 +328,14 @@ function desenharHistorico() {
 function mostrar(conteudo) {
   itens = conteudo.itens || [];
   historico = conteudo.historico || [];
-  carimbo = conteudo.atualizadoEm || '';
 }
 
-const protegido = () => config?.v === 2;
+// Indica se as senhas já protegem uma lista cifrada (há senha de visualização).
+const cifrada = () => config?.v === 2;
 
 function desenhar() {
-  const bloqueado = protegido() && !sessao;
+  // Sem senha nada aparece, mesmo que a configuração lida do cache esteja atrasada.
+  const bloqueado = !sessao;
   const editor = sessao?.papel === 'editor';
   $('main').classList.toggle('bloqueado', bloqueado);
   $('#bloqueio').hidden = !bloqueado;
@@ -395,8 +391,8 @@ function sair() {
   sessao = null;
   sessionStorage.removeItem(CHAVE_SESSAO);
   cacheLeitura.clear();
-  // Com a lista protegida, nada do conteúdo fica na página depois de sair.
-  if (protegido()) mostrar({});
+  // Nada do conteúdo fica na página depois de sair.
+  mostrar({});
   limparFormulario();
   desenhar();
 }
@@ -437,10 +433,8 @@ function aoEnviar(seletor, seletorErro, acao) {
 }
 
 $('#botao-acesso').addEventListener('click', async () => {
-  if (sessao) {
-    sair();
-    if (!protegido()) await carregarItens();
-  } else abrirEntrada();
+  if (sessao) sair();
+  else abrirEntrada();
 });
 
 function abrirEntrada() {
@@ -450,8 +444,8 @@ function abrirEntrada() {
 function abrirConfiguracao() {
   abrirDialogo($('#dialogo-configurar'));
   // Com a lista protegida, é preciso uma senha atual para não perder o conteúdo.
-  $('#campo-senha-atual').hidden = !protegido();
-  $('#campo-senha-atual input').required = protegido();
+  $('#campo-senha-atual').hidden = !cifrada();
+  $('#campo-senha-atual input').required = cifrada();
 }
 
 $('#botao-bloqueio').addEventListener('click', abrirEntrada);
@@ -481,7 +475,7 @@ aoEnviar('#form-entrar', '#erro-entrar', async (form) => {
   config = (await lerConfig()) || config;
   const senha = form.senha.value;
   let nova = null;
-  if (protegido()) {
+  if (cifrada()) {
     const editor = await tentar(config.editor, senha);
     const visao = editor ? null : await tentar(config.visao, senha);
     if (editor) nova = { papel: 'editor', ...JSON.parse(editor) };
@@ -490,7 +484,7 @@ aoEnviar('#form-entrar', '#erro-entrar', async (form) => {
     const token = await tentar(config, senha);
     if (token) nova = { papel: 'editor', token, chave: null };
   }
-  if (!nova) throw new Error('Senha incorreta.');
+  if (!nova) throw new Error('Senha incorreta. Se ela acabou de ser criada ou mudada, aguarde 5 minutos.');
   entrar(nova);
   avisar('');
   await carregarItens();
@@ -629,19 +623,10 @@ for (const indicador of document.querySelectorAll('[data-lista]')) {
 }
 
 async function carregarItens() {
-  if (protegido() && !sessao) return desenhar();
-  let bruto;
-  let atrasada = false;
-  try {
-    bruto = (await lerArquivo('data.json'))?.conteudo;
-  } catch (erro) {
-    // Sem senha e com o limite esgotado, mostra a cópia "raw".
-    if (sessao || ![403, 429].includes(erro.status)) throw erro;
-    bruto = await lerReserva('data.json');
-    atrasada = true;
-  }
-  mostrar(await abrirDados(bruto));
-  marcarSincronia(atrasada ? `Conferido às ${hora()}. Limite do GitHub: pode atrasar 5 min.` : undefined);
+  if (!sessao) return desenhar();
+  const arquivo = await lerArquivo('data.json');
+  mostrar(await abrirDados(arquivo?.conteudo));
+  marcarSincronia();
   desenhar();
 }
 
@@ -653,44 +638,20 @@ function marcarSincronia(texto = `Atualizado às ${hora()}`) {
 
 /** Busca alterações feitas em outros navegadores e redesenha só se algo mudou. */
 async function atualizar() {
-  if (document.hidden || ocupado || consultando) return;
+  // Sem senha não há nada a buscar.
+  if (!sessao || document.hidden || ocupado || consultando) return;
   consultando = true;
   ultimaConsulta = Date.now();
   const antes = versao;
   try {
-    if (!config) config = await lerConfig().catch(() => null);
-    if (protegido() && !sessao) {
-      // Tela bloqueada: não há nada a buscar.
-      desenhar();
-      marcarSincronia('');
-      return;
-    }
-    let bruto;
-    let atrasada = false;
-    // Com o limite sem token esgotado, nem adianta chamar a API.
-    if (!sessao && Date.now() < limiteAte) {
-      atrasada = true;
-    } else {
-      try {
-        bruto = (await lerArquivo('data.json'))?.conteudo;
-      } catch (erro) {
-        if (sessao || ![403, 429].includes(erro.status)) throw erro;
-        atrasada = true;
-      }
-    }
-    if (atrasada) bruto = await lerReserva('data.json');
-    const dados = await abrirDados(bruto);
-    if (ocupado || antes !== versao) return;
-    // A reserva só vale se for mais nova, para nunca desfazer o que já está na tela.
-    if (!atrasada || (dados.atualizadoEm || '') > carimbo) {
-      const tela = JSON.stringify([itens, historico]);
-      mostrar(dados);
-      if (JSON.stringify([itens, historico]) !== tela) desenhar();
-    }
-    marcarSincronia(atrasada ? `Conferido às ${hora()}. Limite do GitHub: pode atrasar 5 min.` : undefined);
+    const dados = await abrirDados((await lerArquivo('data.json'))?.conteudo);
+    if (ocupado || antes !== versao || !sessao) return;
+    const tela = JSON.stringify([itens, historico]);
+    mostrar(dados);
+    if (JSON.stringify([itens, historico]) !== tela) desenhar();
+    marcarSincronia();
   } catch (erro) {
-    if (erro instanceof ErroChave) await bloquear(erro.message);
-    else if (erro.status === 401) await bloquear(erro.message);
+    if (erro instanceof ErroChave || erro.status === 401) await bloquear(erro.message);
     else marcarSincronia(`Falha ao atualizar às ${hora()}; tentando de novo`);
   } finally {
     consultando = false;
@@ -711,11 +672,12 @@ function agendarAtualizacao() {
 
 async function iniciar() {
   ultimaConsulta = Date.now();
+  desenhar();
   avisar('Carregando…');
   try {
     config = await lerConfig();
     // Sessão aberta antes de a lista ser protegida não tem a chave.
-    if (protegido() && sessao && !sessao.chave) sair();
+    if (cifrada() && sessao && !sessao.chave) sair();
     await carregarItens();
     avisar(config ? '' : 'Ainda não configurado. O dono do repositório deve clicar em "Entrar".');
   } catch (erro) {

@@ -6,7 +6,7 @@ Pendentes novas entram no topo, e quem entrou com a senha pode mudar a ordem com
 
 A lista se atualiza sozinha a cada 10 segundos e quando a aba volta a ser exibida.
 
-Enquanto não houver senha de visualização, a lista é pública, e quem não entrou fica sujeito ao limite do GitHub de 60 consultas por hora (depois disso, pode atrasar 5 minutos).
+Sem senha, a página não mostra nada.
 
 Quem entra com a senha principal vê o **Histórico de alterações** (as últimas 300: adições, edições com o antes e o depois, conclusões, exclusões e mudanças de ordem). O histórico não identifica a pessoa.
 
