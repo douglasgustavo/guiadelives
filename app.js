@@ -174,8 +174,7 @@ function elemento(tag, propriedades = {}, ...filhos) {
 
 const linkSeguro = (link) => /^https?:\/\//i.test(link || '');
 const formatarData = (valor) => new Date(valor).toLocaleDateString('pt-BR');
-// Sem o "T00:00" a data seria lida em UTC e apareceria um dia antes no Brasil.
-const formatarDia = (valor) => formatarData(`${valor.slice(0, 10)}T00:00`);
+const formatarDataHora = (valor) => new Date(valor).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 
 function botaoAcao(texto, titulo, acao, classe = '') {
   return elemento('button', {
@@ -207,7 +206,8 @@ function mover(id, passo) {
 
 function criarItem(item, indice, todos) {
   const meta = elemento('p', { className: 'item-meta' });
-  if (item.quando) meta.append(elemento('span', { textContent: formatarDia(item.quando) }));
+  if (item.sugeridoPor) meta.append(elemento('span', { textContent: `Sugerido por: ${item.sugeridoPor}` }));
+  if (item.criadoEm) meta.append(elemento('span', { textContent: `Adicionado em ${formatarDataHora(item.criadoEm)}` }));
   if (linkSeguro(item.link)) {
     meta.append(elemento('a', { href: item.link, target: '_blank', rel: 'noopener noreferrer', textContent: 'Abrir link' }));
   }
@@ -269,7 +269,7 @@ function editar(item) {
   formItem.titulo.value = item.titulo;
   formItem.link.value = item.link || '';
   formItem.descricao.value = item.descricao || '';
-  formItem.quando.value = (item.quando || '').slice(0, 10);
+  formItem.sugeridoPor.value = item.sugeridoPor || '';
   $('#titulo-form').textContent = 'Editar live';
   $('#botao-salvar').textContent = 'Salvar alterações';
   $('#botao-cancelar').hidden = false;
@@ -376,9 +376,9 @@ formItem.addEventListener('submit', async (evento) => {
   if (!titulo) return avisar('Informe um título.', true);
   if (link && !linkSeguro(link)) return avisar('O link deve começar com http:// ou https://', true);
 
-  const campos = { titulo, link, quando: formItem.quando.value, descricao: formItem.descricao.value.trim() };
+  const campos = { titulo, link, sugeridoPor: formItem.sugeridoPor.value.trim(), descricao: formItem.descricao.value.trim() };
   const id = editando;
-  const novo = { id: crypto.randomUUID(), ...campos, concluidoEm: null, posicao: Date.now() };
+  const novo = { id: crypto.randomUUID(), ...campos, concluidoEm: null, posicao: Date.now(), criadoEm: new Date().toISOString() };
   const salvou = await alterar(
     (lista) => (id ? lista.map((i) => (i.id === id ? { ...i, ...campos } : i)) : [...lista, novo]),
     id ? 'Edita item' : 'Adiciona item',
