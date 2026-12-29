@@ -3,7 +3,7 @@
 // Markdown básico, montado nó a nó no DOM. Nunca usa innerHTML: qualquer HTML
 // digitado aparece como texto, o que protege o token guardado no navegador.
 
-const MD_EM_LINHA = /\\([\\`*_~[\]()#>.!+-])|`([^`]+)`|!?\[([^\]]*)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)\)|(https?:\/\/[^\s<>]*[^\s<>.,;:!?)\]])|\*\*(\S(?:.*?\S)?)\*\*|(?<!\w)__(\S(?:.*?\S)?)__(?!\w)|~~(\S(?:.*?\S)?)~~|\*(\S(?:.*?\S)?)\*|(?<!\w)_(\S(?:.*?\S)?)_(?!\w)/;
+const MD_EM_LINHA = /\\([\\`*_~[\]()#>.!+-])|`([^`]+)`|(!)?\[([^\]]*)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)\)|(https?:\/\/[^\s<>]*[^\s<>.,;:!?)\]])|\*\*(\S(?:.*?\S)?)\*\*|(?<!\w)__(\S(?:.*?\S)?)__(?!\w)|~~(\S(?:.*?\S)?)~~|\*(\S(?:.*?\S)?)\*|(?<!\w)_(\S(?:.*?\S)?)_(?!\w)/;
 
 const MD_BLOCO = /^\s*(```|#{1,6}\s|>|[-*+]\s|\d+[.)]\s|([-*_])(\s*\2){2,}\s*$)/;
 
@@ -20,11 +20,13 @@ function mdEmLinha(texto) {
   let resto = texto;
   let achado;
   while ((achado = MD_EM_LINHA.exec(resto))) {
-    const [tudo, escape, codigo, rotulo, destino, solto, forte1, forte2, riscado, enfase1, enfase2] = achado;
+    const [tudo, escape, codigo, imagem, rotulo, destino, solto, forte1, forte2, riscado, enfase1, enfase2] = achado;
     nos.push(resto.slice(0, achado.index));
     if (escape) nos.push(escape);
     else if (codigo) nos.push(mdNo('code', [codigo]));
-    else if (destino) nos.push(mdLink(destino, mdEmLinha(rotulo || destino)));
+    else if (destino && imagem && destino.startsWith('https://')) {
+      nos.push(mdNo('img', [], { src: destino, alt: rotulo, loading: 'lazy', referrerPolicy: 'no-referrer' }));
+    } else if (destino) nos.push(mdLink(destino, mdEmLinha(rotulo || destino)));
     else if (solto) nos.push(mdLink(solto, [solto]));
     else if (forte1 || forte2) nos.push(mdNo('strong', mdEmLinha(forte1 || forte2)));
     else if (riscado) nos.push(mdNo('del', mdEmLinha(riscado)));

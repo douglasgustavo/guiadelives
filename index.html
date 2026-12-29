@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com https://raw.githubusercontent.com; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com https://raw.githubusercontent.com; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https:; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>Guia de Lives</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23e11d48'/%3E%3Cpath d='M12 9l12 7-12 7z' fill='%23fff'/%3E%3C/svg%3E">
@@ -21,6 +21,12 @@
 
   <main>
     <p id="aviso" class="aviso" role="status" aria-live="polite" hidden></p>
+
+    <div id="bloqueio" class="cartao bloqueio" hidden>
+      <h2>Conteúdo protegido</h2>
+      <p class="ajuda">Entre com a senha para ver a lista.</p>
+      <button type="button" id="botao-bloqueio" class="botao primario">Entrar com a senha</button>
+    </div>
 
     <p class="sincronia">
       <span id="sincronia" role="status"></span>
@@ -64,6 +70,14 @@
         <ul id="lista-concluidos" class="lista concluidas"></ul>
       </section>
     </div>
+
+    <div id="area-editor" class="area-editor" hidden>
+      <button type="button" id="botao-visao" class="botao secundario">Senha de visualização</button>
+      <details class="cartao historico">
+        <summary>Histórico de alterações</summary>
+        <ul id="lista-historico"></ul>
+      </details>
+    </div>
   </main>
 
   <dialog id="dialogo-entrar" aria-labelledby="h-entrar">
@@ -88,7 +102,10 @@
       <label class="campo">Token do GitHub
         <input name="token" type="password" required autocomplete="off" spellcheck="false">
       </label>
-      <label class="campo">Nova senha (mínimo 12 caracteres)
+      <label class="campo" id="campo-senha-atual" hidden>Senha atual (principal ou de visualização)
+        <input name="senhaAtual" type="password" autocomplete="current-password">
+      </label>
+      <label class="campo">Nova senha principal (mínimo 12 caracteres)
         <input name="senha" type="password" required minlength="12" autocomplete="new-password">
       </label>
       <label class="campo">Repita a senha
@@ -97,6 +114,30 @@
       <p class="erro" id="erro-configurar" role="alert"></p>
       <div class="acoes-form">
         <button type="submit" class="botao primario">Salvar configuração</button>
+        <button type="button" class="botao secundario" data-fechar>Cancelar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dialogo-visao" aria-labelledby="h-visao">
+    <form id="form-visao">
+      <h2 id="h-visao">Senha de visualização</h2>
+      <p class="ajuda">Quem tiver essa senha só consegue ver. Na primeira vez, informe um token do GitHub deste repositório com Contents: Read-only.</p>
+      <label class="campo">Sua senha principal
+        <input name="principal" type="password" required autocomplete="current-password">
+      </label>
+      <label class="campo">Token somente leitura (só na primeira vez)
+        <input name="leitura" type="password" autocomplete="off" spellcheck="false">
+      </label>
+      <label class="campo">Senha de visualização (mínimo 12 caracteres)
+        <input name="senha" type="password" required minlength="12" autocomplete="new-password">
+      </label>
+      <label class="campo">Repita a senha de visualização
+        <input name="confirmacao" type="password" required minlength="12" autocomplete="new-password">
+      </label>
+      <p class="erro" id="erro-visao" role="alert"></p>
+      <div class="acoes-form">
+        <button type="submit" class="botao primario">Salvar</button>
         <button type="button" class="botao secundario" data-fechar>Cancelar</button>
       </div>
     </form>

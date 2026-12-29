@@ -1,14 +1,18 @@
 # Guia de Lives
 
-Lista de lives pendentes e concluídas, publicada no GitHub Pages. Qualquer pessoa vê a lista; quem tem a senha pode adicionar, editar, concluir, reabrir e excluir.
+Lista de lives pendentes e concluídas, publicada no GitHub Pages. Há duas senhas: a **principal** edita e a de **visualização** só permite ver. Quem tem a principal pode adicionar, editar, concluir, reabrir e excluir.
 
 Pendentes novas entram no topo, e quem entrou com a senha pode mudar a ordem com **Subir** e **Descer**. Concluídas ficam da mais recente para a mais antiga. No celular, toque em **pendentes** ou **concluídas** no topo para escolher a lista.
 
-A lista se atualiza sozinha: a cada 10 segundos e quando a aba volta a ser exibida. Sem a senha, o GitHub permite só 60 consultas por hora por rede (cerca de 10 minutos nesse ritmo); depois disso, até o limite renovar, a atualização pode atrasar 5 minutos. Com a senha, os 10 segundos se mantêm.
+A lista se atualiza sozinha a cada 10 segundos e quando a aba volta a ser exibida.
+
+Enquanto não houver senha de visualização, a lista é pública, e quem não entrou fica sujeito ao limite do GitHub de 60 consultas por hora (depois disso, pode atrasar 5 minutos).
+
+Quem entra com a senha principal vê o **Histórico de alterações** (as últimas 300: adições, edições com o antes e o depois, conclusões, exclusões e mudanças de ordem). O histórico não identifica a pessoa.
 
 Quando uma versão nova do site é publicada, a página recarrega sozinha em cerca de um minuto (sem interromper quem está preenchendo o formulário). Um arquivo novo do site deve entrar na lista `ARQUIVOS` de `atualizacao.js`.
 
-A descrição de cada live aceita Markdown: títulos, negrito, itálico, riscado, listas, citações, código, linhas divisórias e links. HTML é exibido como texto, e imagens aparecem como link.
+A descrição de cada live aceita Markdown: títulos, negrito, itálico, riscado, listas, citações, código, linhas divisórias e links. HTML é exibido como texto. Imagens (`![texto](https://...)`) aparecem no cartão, só de endereços `https`; o site que hospeda a imagem vê o IP de quem abre a página.
 
 ## Publicação
 
@@ -29,7 +33,16 @@ Isso cria a branch `dados` com `data.json` (a lista) e `config.json` (o token ci
 
 Para trocar a senha, ou quando o token expirar: **Entrar → Trocar senha ou token**.
 
-## Como a senha é protegida
+## Senha de visualização
+
+1. Crie um segundo token fine-grained, só para o repositório `guiadelives`, com **Contents: Read-only**.
+2. Entre com a senha principal, clique em **Senha de visualização**, informe sua senha principal, o token e a nova senha.
+
+A partir daí a lista é cifrada e a página não mostra nada sem senha. Para trocar a senha de visualização, repita o passo 2 (sem o token). Para cortar o acesso de quem já entrou, revogue o token de leitura, crie outro e informe-o no passo 2; quem já teve a senha ainda conhece a chave da lista e pode decifrar o arquivo público.
+
+O que foi salvo **antes** da proteção continua legível no histórico da branch `dados`.
+
+## Como as senhas são protegidas
 
 A senha não é gravada em lugar nenhum. O token é cifrado com AES-256-GCM, usando uma chave derivada da senha (PBKDF2-SHA-256, 600.000 iterações). Só a senha correta abre o token.
 

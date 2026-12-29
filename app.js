@@ -6,17 +6,21 @@ const BRANCH_DADOS = 'dados';
 const BRANCH_SITE = 'main';
 const ITERACOES = 600000;
 const API = `https://api.github.com/repos/${REPO}`;
-const CHAVE_SESSAO = 'guiadelives-token';
-// Atualização automática. Sem token, o GitHub permite só 60 consultas por hora;
-// esgotado o limite, a página usa a cópia "raw" até ele ser renovado.
+const CHAVE_SESSAO = 'guiadelives-sessao';
+const MAXIMO_HISTORICO = 300;
+// Atualização automática. Com senha, cada leitura sem novidade responde 304, que não
+// conta no limite do GitHub. Sem token, são só 60 consultas por hora.
 const INTERVALO = 10000;
 
 const $ = (seletor) => document.querySelector(seletor);
 const formItem = $('#form-item');
 
-let token = sessionStorage.getItem(CHAVE_SESSAO);
+// { papel: 'editor' | 'visao', token, chave (da lista), leitura (token só de leitura) }
+let sessao = JSON.parse(sessionStorage.getItem(CHAVE_SESSAO) || 'null');
 let config = null;
 let itens = [];
+let historico = [];
+const cacheLeitura = new Map(); // nome do arquivo -> { etag, chave, valor }
 let carimbo = ''; // data do último salvamento presente na tela
 let editando = null;
 let ocupado = false;
@@ -57,12 +61,35 @@ async function decifrar(pacote, senha) {
   return new TextDecoder().decode(texto);
 }
 
+// A lista é cifrada com uma chave aleatória; as senhas só abrem os pacotes que a guardam.
+
+async function cifrarDados(conteudo, chaveLista) {
+  const chave = await crypto.subtle.importKey('raw', deBase64(chaveLista), 'AES-GCM', false, ['encrypt']);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const dados = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, chave, new TextEncoder().encode(JSON.stringify(conteudo)));
+  return { atualizadoEm: conteudo.atualizadoEm, iv: paraBase64(iv), dados: paraBase64(dados) };
+}
+
+class ErroChave extends Error {
+  constructor() {
+    super('A lista agora é protegida. Entre com a senha.');
+  }
+}
+
+async function abrirDados(conteudo) {
+  if (!conteudo?.dados) return conteudo || {};
+  if (!sessao?.chave) throw new ErroChave();
+  const chave = await crypto.subtle.importKey('raw', deBase64(sessao.chave), 'AES-GCM', false, ['decrypt']);
+  const aberto = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: deBase64(conteudo.iv) }, chave, deBase64(conteudo.dados));
+  return JSON.parse(new TextDecoder().decode(aberto));
+}
+
 // ---------- GitHub ----------
 
 class ErroGitHub extends Error {
   constructor(status) {
     super(({
-      401: 'O token do GitHub é inválido ou expirou. Use "Trocar senha ou token".',
+      401: 'O acesso expirou ou foi revogado. Peça ao dono para renovar o token.',
       403: 'O GitHub recusou o acesso (sem permissão ou limite de requisições).',
       404: 'Não encontrado no GitHub. Confira o repositório e as permissões do token.',
     })[status] || `Erro do GitHub (${status}).`);
@@ -70,39 +97,61 @@ class ErroGitHub extends Error {
   }
 }
 
-async function github(caminho, { metodo = 'GET', corpo, chave = token } = {}) {
+async function pedir(caminho, { metodo = 'GET', corpo, chave = sessao?.token, etag } = {}) {
   const headers = { Accept: 'application/vnd.github+json' };
   if (chave) headers.Authorization = `Bearer ${chave}`;
+  if (etag) headers['If-None-Match'] = etag;
   const resposta = await fetch(API + caminho, {
     method: metodo, headers, cache: 'no-store', body: corpo && JSON.stringify(corpo),
   });
-  if (!resposta.ok) {
+  if (!resposta.ok && resposta.status !== 304) {
     if (!chave && [403, 429].includes(resposta.status)) {
       limiteAte = Number(resposta.headers.get('x-ratelimit-reset')) * 1000 || Date.now() + 60000;
     }
     throw new ErroGitHub(resposta.status);
   }
+  return resposta;
+}
+
+const github = async (caminho, opcoes) => (await pedir(caminho, opcoes)).json();
+
+/** Lê um JSON da branch de dados. Devolve { conteudo, sha } ou null se não existir. */
+async function lerArquivo(nome, chave = sessao?.token) {
+  const guardado = cacheLeitura.get(nome);
+  const etag = guardado && guardado.chave === chave ? guardado.etag : undefined;
+  let resposta;
+  try {
+    resposta = await pedir(`/contents/${nome}?ref=${BRANCH_DADOS}`, { chave, etag });
+  } catch (erro) {
+    if (erro.status === 404) return null;
+    throw erro;
+  }
+  if (resposta.status === 304) return guardado.valor;
+  const arquivo = await resposta.json();
+  const texto = new TextDecoder().decode(deBase64(arquivo.content.replace(/\s/g, '')));
+  const valor = { conteudo: JSON.parse(texto), sha: arquivo.sha };
+  cacheLeitura.set(nome, { etag: resposta.headers.get('etag'), chave, valor });
+  return valor;
+}
+
+/** Cópia "raw" do GitHub: não tem limite de consultas, mas pode atrasar até 5 minutos. */
+async function lerReserva(nome) {
+  const resposta = await fetch(`https://raw.githubusercontent.com/${REPO}/${BRANCH_DADOS}/${nome}`, { cache: 'no-store' });
+  if (!resposta.ok) throw new ErroGitHub(resposta.status);
   return resposta.json();
 }
 
-/** Lê um JSON da branch de dados. Devolve { conteudo, sha } ou null se não existir. */
-async function lerArquivo(nome, chave = token, usarReserva = true) {
+/** A configuração é lida antes de haver senha, então sempre sem token. */
+async function lerConfig() {
   try {
-    const arquivo = await github(`/contents/${nome}?ref=${BRANCH_DADOS}`, { chave });
-    const texto = new TextDecoder().decode(deBase64(arquivo.content.replace(/\s/g, '')));
-    return { conteudo: JSON.parse(texto), sha: arquivo.sha };
+    return (await lerArquivo('config.json', null))?.conteudo || null;
   } catch (erro) {
-    if (erro.status === 404) return null;
-    // Visitantes têm limite de 60 consultas por hora na API; usa o endereço "raw" como reserva.
-    if (usarReserva && !chave && erro.status === 403) {
-      const resposta = await fetch(`https://raw.githubusercontent.com/${REPO}/${BRANCH_DADOS}/${nome}`, { cache: 'no-store' });
-      if (resposta.ok) return { conteudo: await resposta.json() };
-    }
-    throw erro;
+    if (![403, 429].includes(erro.status)) throw erro;
+    return lerReserva('config.json');
   }
 }
 
-function gravarArquivo(nome, conteudo, sha, mensagem, chave = token) {
+function gravarArquivo(nome, conteudo, sha, mensagem, chave = sessao?.token) {
   const bytes = new TextEncoder().encode(JSON.stringify(conteudo, null, 2));
   return github(`/contents/${nome}`, {
     metodo: 'PUT', chave,
@@ -123,23 +172,44 @@ async function garantirBranchDados(chave) {
   }
 }
 
+const CAMPOS = { titulo: 'Título', link: 'Link', sugeridoPor: 'Sugerido por', descricao: 'Descrição' };
+const resumir = (texto) => (texto ? (texto.length > 150 ? `${texto.slice(0, 150)}…` : texto) : '(vazio)');
+
+/** Entrada do histórico para o cartão alterado, ou null se nada mudou. */
+function registro(antes, depois, id, acao) {
+  const a = antes.find((i) => i.id === id);
+  const d = depois.find((i) => i.id === id);
+  if (JSON.stringify(a) === JSON.stringify(d)) return null;
+  const detalhes = a && d
+    ? Object.entries(CAMPOS).filter(([c]) => (a[c] || '') !== (d[c] || ''))
+      .map(([c, nome]) => `${nome}: ${resumir(a[c])} → ${resumir(d[c])}`)
+    : [];
+  return { quando: new Date().toISOString(), acao, cartao: (d || a).titulo, detalhes };
+}
+
 /**
  * Aplica uma alteração sobre a versão mais recente da lista. Se outra pessoa salvou
  * no meio do caminho, o GitHub rejeita o sha antigo e a alteração é refeita.
  */
-async function alterar(mudanca, mensagem) {
-  if (ocupado) return false;
+async function alterar(mudanca, acao, id) {
+  if (ocupado || sessao?.papel !== 'editor') return false;
   definirOcupado(true);
   avisar('Salvando…');
   try {
     for (let tentativa = 1; ; tentativa++) {
       const atual = await lerArquivo('data.json');
-      const novos = mudanca(atual ? atual.conteudo.itens : []);
+      const antes = await abrirDados(atual?.conteudo);
+      const novos = mudanca(antes.itens || []);
+      const entrada = registro(antes.itens || [], novos, id, acao);
+      const conteudo = {
+        itens: novos,
+        historico: [...(antes.historico || []), ...(entrada ? [entrada] : [])].slice(-MAXIMO_HISTORICO),
+        atualizadoEm: new Date().toISOString(),
+      };
       try {
-        const atualizadoEm = new Date().toISOString();
-        await gravarArquivo('data.json', { itens: novos, atualizadoEm }, atual?.sha, mensagem);
-        itens = novos;
-        carimbo = atualizadoEm;
+        const gravado = sessao.chave ? await cifrarDados(conteudo, sessao.chave) : conteudo;
+        await gravarArquivo('data.json', gravado, atual?.sha, acao);
+        mostrar(conteudo);
         marcarSincronia();
         versao++;
         break;
@@ -150,7 +220,8 @@ async function alterar(mudanca, mensagem) {
     avisar('');
     return true;
   } catch (erro) {
-    avisar(`Não foi possível salvar. ${erro.message}`, true);
+    if (erro instanceof ErroChave) await bloquear(erro.message);
+    else avisar(`Não foi possível salvar. ${erro.message}`, true);
     return false;
   } finally {
     definirOcupado(false);
@@ -207,7 +278,7 @@ function mover(id, passo) {
     if (de < 0 || para < 0 || para >= ordem.length) return lista;
     [ordem[de], ordem[para]] = [ordem[para], ordem[de]];
     return lista.map((i) => (ordem.includes(i.id) ? { ...i, posicao: ordem.length - ordem.indexOf(i.id) } : i));
-  }, 'Muda a ordem');
+  }, 'Mudou a ordem', id);
 }
 
 function criarItem(item, indice, todos) {
@@ -221,13 +292,13 @@ function criarItem(item, indice, todos) {
 
   const li = elemento('li', { className: 'item' }, elemento('p', { className: 'item-titulo', textContent: item.titulo }), meta);
   if (item.descricao) li.append(elemento('div', { className: 'descricao' }, ...markdown(item.descricao)));
-  if (!token) return li;
+  if (sessao?.papel !== 'editor') return li;
 
   const concluido = Boolean(item.concluidoEm);
   li.append(elemento('div', { className: 'acoes-form' },
     botaoAcao(concluido ? 'Reabrir' : 'Concluir', item.titulo, () => alterar(
       (lista) => lista.map((i) => (i.id === item.id ? { ...i, concluidoEm: concluido ? null : new Date().toISOString() } : i)),
-      concluido ? 'Reabre item' : 'Conclui item',
+      concluido ? 'Reabriu' : 'Concluiu', item.id,
     )),
     ...(concluido ? [] : [
       Object.assign(botaoAcao('↑ Subir', item.titulo, () => mover(item.id, -1)), { disabled: indice === 0 }),
@@ -237,7 +308,7 @@ function criarItem(item, indice, todos) {
     botaoAcao('Excluir', item.titulo, () => {
       if (!confirm(`Excluir "${item.titulo}"?`)) return;
       if (editando === item.id) limparFormulario();
-      alterar((lista) => lista.filter((i) => i.id !== item.id), 'Exclui item');
+      alterar((lista) => lista.filter((i) => i.id !== item.id), 'Excluiu', item.id);
     }, 'perigo'),
   ));
   return li;
@@ -250,23 +321,46 @@ function preencher(lista, contador, dados, textoVazio) {
     : [elemento('li', { className: 'vazio', textContent: textoVazio })]));
 }
 
+function desenharHistorico() {
+  $('#lista-historico').replaceChildren(...(historico.length
+    ? [...historico].reverse().map((h) => elemento('li', {},
+      elemento('strong', { textContent: `${h.acao}: ${h.cartao}` }),
+      elemento('span', { textContent: formatarDataHora(h.quando) }),
+      ...(h.detalhes || []).map((d) => elemento('p', { textContent: d }))))
+    : [elemento('li', { textContent: 'Nenhuma alteração registrada ainda.' })]));
+}
+
+function mostrar(conteudo) {
+  itens = conteudo.itens || [];
+  historico = conteudo.historico || [];
+  carimbo = conteudo.atualizadoEm || '';
+}
+
+const protegido = () => config?.v === 2;
+
 function desenhar() {
-  const pendentes = ordenarPendentes(itens);
-  const concluidos = itens.filter((i) => i.concluidoEm)
+  const bloqueado = protegido() && !sessao;
+  const editor = sessao?.papel === 'editor';
+  $('main').classList.toggle('bloqueado', bloqueado);
+  $('#bloqueio').hidden = !bloqueado;
+  const pendentes = bloqueado ? [] : ordenarPendentes(itens);
+  const concluidos = bloqueado ? [] : itens.filter((i) => i.concluidoEm)
     .sort((a, b) => b.concluidoEm.localeCompare(a.concluidoEm));
   preencher('#lista-pendentes', '#total-pendentes', pendentes, 'Nenhuma live pendente.');
   preencher('#lista-concluidos', '#total-concluidos', concluidos, 'Nenhuma live concluída ainda.');
   $('#resumo-pendentes').textContent = pendentes.length;
   $('#resumo-concluidos').textContent = concluidos.length;
-  formItem.hidden = !token;
-  $('#botao-nova').hidden = !token || formItem.classList.contains('aberto');
-  $('#botao-acesso').textContent = token ? 'Sair' : 'Entrar';
+  formItem.hidden = !editor;
+  $('#botao-nova').hidden = !editor || formItem.classList.contains('aberto');
+  $('#area-editor').hidden = !editor;
+  desenharHistorico();
+  $('#botao-acesso').textContent = sessao ? 'Sair' : 'Entrar';
 }
 
 /** Só tem efeito visual no celular; em telas largas o formulário fica sempre visível. */
 function abrirFormulario(aberto) {
   formItem.classList.toggle('aberto', aberto);
-  $('#botao-nova').hidden = !token || aberto;
+  $('#botao-nova').hidden = sessao?.papel !== 'editor' || aberto;
 }
 
 function editar(item) {
@@ -291,17 +385,28 @@ function limparFormulario() {
   abrirFormulario(false);
 }
 
-function entrar(novoToken) {
-  token = novoToken;
-  sessionStorage.setItem(CHAVE_SESSAO, token);
+function entrar(nova) {
+  sessao = nova;
+  sessionStorage.setItem(CHAVE_SESSAO, JSON.stringify(sessao));
   desenhar();
 }
 
 function sair() {
-  token = null;
+  sessao = null;
   sessionStorage.removeItem(CHAVE_SESSAO);
+  cacheLeitura.clear();
+  // Com a lista protegida, nada do conteúdo fica na página depois de sair.
+  if (protegido()) mostrar({});
   limparFormulario();
   desenhar();
+}
+
+/** Encerra a sessão e volta a consultar a configuração. */
+async function bloquear(mensagem) {
+  config = await lerConfig().catch(() => config);
+  mostrar({});
+  sair();
+  avisar(mensagem, true);
 }
 
 function abrirDialogo(dialogo) {
@@ -331,48 +436,140 @@ function aoEnviar(seletor, seletorErro, acao) {
   });
 }
 
-$('#botao-acesso').addEventListener('click', () => {
-  if (token) sair();
-  else abrirDialogo(config ? $('#dialogo-entrar') : $('#dialogo-configurar'));
+$('#botao-acesso').addEventListener('click', async () => {
+  if (sessao) {
+    sair();
+    if (!protegido()) await carregarItens();
+  } else abrirEntrada();
 });
+
+function abrirEntrada() {
+  abrirDialogo(config ? $('#dialogo-entrar') : $('#dialogo-configurar'));
+}
+
+function abrirConfiguracao() {
+  abrirDialogo($('#dialogo-configurar'));
+  // Com a lista protegida, é preciso uma senha atual para não perder o conteúdo.
+  $('#campo-senha-atual').hidden = !protegido();
+  $('#campo-senha-atual input').required = protegido();
+}
+
+$('#botao-bloqueio').addEventListener('click', abrirEntrada);
 
 $('#abrir-configurar').addEventListener('click', () => {
   $('#dialogo-entrar').close();
-  abrirDialogo($('#dialogo-configurar'));
+  abrirConfiguracao();
+});
+
+$('#botao-visao').addEventListener('click', () => {
+  abrirDialogo($('#dialogo-visao'));
 });
 
 for (const botao of document.querySelectorAll('[data-fechar]')) {
   botao.addEventListener('click', () => botao.closest('dialog').close());
 }
 
+/** Abre um pacote com a senha; devolve null se a senha não for a dele. */
+const tentar = (pacote, senha) => decifrar(pacote, senha).catch(() => null);
+
 aoEnviar('#form-entrar', '#erro-entrar', async (form) => {
   // Busca de novo: a senha pode ter sido trocada depois que a página abriu.
-  config = (await lerArquivo('config.json', null))?.conteudo || config;
-  let aberto;
-  try {
-    aberto = await decifrar(config, form.senha.value);
-  } catch {
-    throw new Error('Senha incorreta.');
+  config = (await lerConfig()) || config;
+  const senha = form.senha.value;
+  let nova = null;
+  if (protegido()) {
+    const editor = await tentar(config.editor, senha);
+    const visao = editor ? null : await tentar(config.visao, senha);
+    if (editor) nova = { papel: 'editor', ...JSON.parse(editor) };
+    if (visao) nova = { papel: 'visao', ...JSON.parse(visao) };
+  } else {
+    const token = await tentar(config, senha);
+    if (token) nova = { papel: 'editor', token, chave: null };
   }
-  entrar(aberto);
+  if (!nova) throw new Error('Senha incorreta.');
+  entrar(nova);
+  avisar('');
   await carregarItens();
 });
 
 aoEnviar('#form-configurar', '#erro-configurar', async (form) => {
   const senha = form.senha.value;
-  const chave = form.token.value.trim();
+  const token = form.token.value.trim();
   if (senha !== form.confirmacao.value) throw new Error('As senhas não são iguais.');
 
-  await garantirBranchDados(chave);
-  const pacote = await cifrar(chave, senha);
-  const anterior = await lerArquivo('config.json', chave);
-  await gravarArquivo('config.json', pacote, anterior?.sha, 'Atualiza acesso', chave);
-  if (!(await lerArquivo('data.json', chave))) {
-    await gravarArquivo('data.json', { itens: [] }, undefined, 'Cria lista', chave);
+  await garantirBranchDados(token);
+  const anterior = await lerArquivo('config.json', token);
+  let novaConfig;
+  let chave = null;
+  let leitura;
+  if (anterior?.conteudo.v === 2) {
+    const atual = form.senhaAtual.value;
+    const aberto = (await tentar(anterior.conteudo.editor, atual)) || (await tentar(anterior.conteudo.visao, atual));
+    if (!aberto) throw new Error('A senha atual não confere.');
+    ({ chave, leitura } = JSON.parse(aberto));
+    if (await tentar(anterior.conteudo.visao, senha)) throw new Error('Use uma senha diferente da de visualização.');
+    const editor = await cifrar(JSON.stringify({ token, chave, leitura }), senha);
+    novaConfig = { v: 2, editor, visao: anterior.conteudo.visao };
+  } else {
+    novaConfig = await cifrar(token, senha);
   }
-  config = pacote;
-  entrar(chave);
+  await gravarArquivo('config.json', novaConfig, anterior?.sha, 'Atualiza acesso', token);
+  if (!(await lerArquivo('data.json', token))) {
+    await gravarArquivo('data.json', { itens: [] }, undefined, 'Cria lista', token);
+  }
+  config = novaConfig;
+  entrar({ papel: 'editor', token, chave, leitura });
   await carregarItens();
+});
+
+/** Um token de leitura não consegue criar objetos no repositório. */
+async function exigirSomenteLeitura(leitura) {
+  await lerArquivo('data.json', leitura);
+  try {
+    await github('/git/blobs', { metodo: 'POST', chave: leitura, corpo: { content: 'teste' } });
+  } catch (erro) {
+    if ([403, 404].includes(erro.status)) return;
+    throw erro;
+  }
+  throw new Error('Esse token permite escrever. Crie um com Contents: Read-only.');
+}
+
+aoEnviar('#form-visao', '#erro-visao', async (form) => {
+  const principal = form.principal.value;
+  const senha = form.senha.value;
+  if (senha !== form.confirmacao.value) throw new Error('As senhas não são iguais.');
+  if (senha === principal) throw new Error('A senha de visualização precisa ser diferente da principal.');
+
+  const anterior = await lerArquivo('config.json');
+  const atual = anterior.conteudo;
+  const aberto = await tentar(atual.v === 2 ? atual.editor : atual, principal);
+  if (!aberto) throw new Error('Senha principal incorreta.');
+  const dono = atual.v === 2 ? JSON.parse(aberto) : { token: aberto };
+
+  const informado = form.leitura.value.trim();
+  const leitura = informado || dono.leitura;
+  if (!leitura) throw new Error('Informe o token somente leitura (necessário na primeira vez).');
+  if (leitura === dono.token) throw new Error('Use um token diferente do principal.');
+  await exigirSomenteLeitura(leitura);
+
+  const chave = dono.chave || paraBase64(crypto.getRandomValues(new Uint8Array(32)));
+  const novaConfig = {
+    v: 2,
+    editor: await cifrar(JSON.stringify({ token: dono.token, chave, leitura }), principal),
+    visao: await cifrar(JSON.stringify({ token: leitura, chave }), senha),
+  };
+  // Primeiro a configuração: assim a chave nunca se perde se o passo seguinte falhar.
+  await gravarArquivo('config.json', novaConfig, anterior.sha, 'Define senha de visualização');
+  config = novaConfig;
+  entrar({ papel: 'editor', token: dono.token, chave, leitura });
+
+  const lista = await lerArquivo('data.json');
+  if (lista && !lista.conteudo.dados) {
+    const conteudo = { ...lista.conteudo, atualizadoEm: new Date().toISOString() };
+    await gravarArquivo('data.json', await cifrarDados(conteudo, chave), lista.sha, 'Protege a lista');
+  }
+  await carregarItens();
+  avisar('Senha de visualização salva. A lista agora só abre com senha.');
 });
 
 formItem.addEventListener('submit', async (evento) => {
@@ -387,7 +584,7 @@ formItem.addEventListener('submit', async (evento) => {
   const novo = { id: crypto.randomUUID(), ...campos, concluidoEm: null, posicao: Date.now(), criadoEm: new Date().toISOString() };
   const salvou = await alterar(
     (lista) => (id ? lista.map((i) => (i.id === id ? { ...i, ...campos } : i)) : [...lista, novo]),
-    id ? 'Edita item' : 'Adiciona item',
+    id ? 'Editou' : 'Adicionou', id || novo.id,
   );
   if (salvou) limparFormulario();
 });
@@ -408,9 +605,9 @@ for (const indicador of document.querySelectorAll('[data-lista]')) {
 }
 
 async function carregarItens() {
+  if (protegido() && !sessao) return desenhar();
   const arquivo = await lerArquivo('data.json');
-  itens = arquivo?.conteudo.itens || [];
-  carimbo = arquivo?.conteudo.atualizadoEm || '';
+  mostrar(await abrirDados(arquivo?.conteudo));
   marcarSincronia();
   desenhar();
 }
@@ -421,13 +618,6 @@ function marcarSincronia(texto = `Atualizado às ${hora()}`) {
   $('#sincronia').textContent = texto;
 }
 
-/** Cópia "raw" do GitHub: não tem limite de consultas, mas pode atrasar até 5 minutos. */
-async function lerReserva() {
-  const resposta = await fetch(`https://raw.githubusercontent.com/${REPO}/${BRANCH_DADOS}/data.json`, { cache: 'no-store' });
-  if (!resposta.ok) throw new ErroGitHub(resposta.status);
-  return resposta.json();
-}
-
 /** Busca alterações feitas em outros navegadores e redesenha só se algo mudou. */
 async function atualizar() {
   if (document.hidden || ocupado || consultando) return;
@@ -435,41 +625,40 @@ async function atualizar() {
   ultimaConsulta = Date.now();
   const antes = versao;
   try {
-    // Uma falha aqui não pode impedir a atualização da lista.
-    if (!config) config = (await lerArquivo('config.json', token, false).catch(() => null))?.conteudo || null;
-    let dados;
+    if (!config) config = await lerConfig().catch(() => null);
+    if (protegido() && !sessao) {
+      // Tela bloqueada: não há nada a buscar.
+      desenhar();
+      marcarSincronia('');
+      return;
+    }
+    let bruto;
     let atrasada = false;
-    // Com o limite esgotado, nem adianta chamar a API.
-    if (!token && Date.now() < limiteAte) {
+    // Com o limite sem token esgotado, nem adianta chamar a API.
+    if (!sessao && Date.now() < limiteAte) {
       atrasada = true;
     } else {
       try {
-        dados = (await lerArquivo('data.json', token, false))?.conteudo;
+        bruto = (await lerArquivo('data.json'))?.conteudo;
       } catch (erro) {
-        if (token || ![403, 429].includes(erro.status)) throw erro;
+        if (sessao || ![403, 429].includes(erro.status)) throw erro;
         atrasada = true;
       }
     }
-    if (atrasada) dados = await lerReserva();
+    if (atrasada) bruto = await lerReserva('data.json');
+    const dados = await abrirDados(bruto);
     if (ocupado || antes !== versao) return;
     // A reserva só vale se for mais nova, para nunca desfazer o que já está na tela.
-    const serve = !atrasada || (dados?.atualizadoEm || '') > carimbo;
-    const novos = dados?.itens || [];
-    if (serve) {
-      carimbo = dados?.atualizadoEm || carimbo;
-      if (JSON.stringify(novos) !== JSON.stringify(itens)) {
-        itens = novos;
-        desenhar();
-      }
+    if (!atrasada || (dados.atualizadoEm || '') > carimbo) {
+      const tela = JSON.stringify([itens, historico]);
+      mostrar(dados);
+      if (JSON.stringify([itens, historico]) !== tela) desenhar();
     }
-    marcarSincronia(atrasada ? `Conferido às ${hora()}. Limite do GitHub: pode atrasar 5 min. Entre com a senha para atualizar em 10 s.` : undefined);
-    if (config) avisar('');
+    marcarSincronia(atrasada ? `Conferido às ${hora()}. Limite do GitHub: pode atrasar 5 min.` : undefined);
   } catch (erro) {
-    if (erro.status === 401) {
-      sair();
-      avisar(erro.message, true);
-    }
-    marcarSincronia(`Falha ao atualizar às ${hora()}; tentando de novo`);
+    if (erro instanceof ErroChave) await bloquear(erro.message);
+    else if (erro.status === 401) await bloquear(erro.message);
+    else marcarSincronia(`Falha ao atualizar às ${hora()}; tentando de novo`);
   } finally {
     consultando = false;
   }
@@ -489,15 +678,16 @@ function agendarAtualizacao() {
 
 async function iniciar() {
   ultimaConsulta = Date.now();
-  desenhar();
   avisar('Carregando…');
   try {
-    config = (await lerArquivo('config.json', null))?.conteudo || null;
+    config = await lerConfig();
+    // Sessão aberta antes de a lista ser protegida não tem a chave.
+    if (protegido() && sessao && !sessao.chave) sair();
     await carregarItens();
     avisar(config ? '' : 'Ainda não configurado. O dono do repositório deve clicar em "Entrar".');
   } catch (erro) {
-    if (erro.status === 401) sair();
-    avisar(`Não foi possível carregar a lista. ${erro.message}`, true);
+    if (erro instanceof ErroChave || erro.status === 401) await bloquear(erro.message);
+    else avisar(`Não foi possível carregar a lista. ${erro.message}`, true);
   }
 }
 

@@ -90,6 +90,16 @@ button:disabled { opacity: .4; cursor: default; }
 .resumo-item.concluido strong { color: var(--ok); }
 .sincronia { display: flex; justify-content: space-between; align-items: center; gap: .75rem; margin: 0 0 .75rem; font-size: .85rem; color: var(--suave); }
 .sincronia .botao { flex: none; }
+.descricao img { display: block; max-width: 100%; height: auto; margin: .5rem 0; border-radius: 8px; }
+main.bloqueado > :not(#aviso, #bloqueio) { display: none !important; }
+.bloqueio { padding: 2rem 1.25rem; text-align: center; }
+.area-editor { display: grid; gap: 1rem; margin-top: 2rem; justify-items: start; }
+.historico { justify-self: stretch; padding: 0 1rem; }
+.historico summary { min-height: 48px; padding-block: .75rem; font-weight: 600; cursor: pointer; }
+.historico ul { max-height: 24rem; overflow-y: auto; margin: 0 0 1rem; padding: 0; list-style: none; }
+.historico li { padding-block: .6rem; border-top: 1px solid var(--borda); overflow-wrap: anywhere; }
+.historico li span { display: block; font-size: .8rem; color: var(--suave); }
+.historico li p { margin: .25rem 0 0; font-size: .85rem; white-space: pre-wrap; }
 .colunas { display: grid; gap: 2rem; }
 .contador { display: inline-block; min-width: 2.5rem; margin-left: .25rem; padding: .1rem .75rem; border-radius: 99px; background: var(--campo); color: var(--texto); font-size: 1.25rem; text-align: center; }
 #h-pendentes, #h-concluidos { font-size: 1.35rem; }
