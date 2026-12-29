@@ -72,7 +72,13 @@
     </div>
 
     <div id="area-editor" class="area-editor" hidden>
-      <button type="button" id="botao-visao" class="botao secundario">Senha de visualização</button>
+      <section class="cartao senhas" aria-labelledby="h-senhas">
+        <h2 id="h-senhas">Senhas</h2>
+        <div class="acoes-form">
+          <button type="button" id="botao-principal" class="botao secundario">Mudar senha principal</button>
+          <button type="button" id="botao-visao" class="botao secundario">Criar ou mudar senha de visualização</button>
+        </div>
+      </section>
       <details class="cartao historico">
         <summary>Histórico de alterações</summary>
         <ul id="lista-historico"></ul>
@@ -114,6 +120,26 @@
       <p class="erro" id="erro-configurar" role="alert"></p>
       <div class="acoes-form">
         <button type="submit" class="botao primario">Salvar configuração</button>
+        <button type="button" class="botao secundario" data-fechar>Cancelar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dialogo-principal" aria-labelledby="h-principal">
+    <form id="form-principal">
+      <h2 id="h-principal">Mudar senha principal</h2>
+      <label class="campo">Senha principal atual
+        <input name="atual" type="password" required autocomplete="current-password">
+      </label>
+      <label class="campo">Nova senha principal (mínimo 12 caracteres)
+        <input name="senha" type="password" required minlength="12" autocomplete="new-password">
+      </label>
+      <label class="campo">Repita a nova senha
+        <input name="confirmacao" type="password" required minlength="12" autocomplete="new-password">
+      </label>
+      <p class="erro" id="erro-principal" role="alert"></p>
+      <div class="acoes-form">
+        <button type="submit" class="botao primario">Salvar</button>
         <button type="button" class="botao secundario" data-fechar>Cancelar</button>
       </div>
     </form>

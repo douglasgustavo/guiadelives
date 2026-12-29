@@ -33,6 +33,10 @@ Isso cria a branch `dados` com `data.json` (a lista) e `config.json` (o token ci
 
 Para trocar a senha, ou quando o token expirar: **Entrar → Trocar senha ou token**.
 
+## Mudar senhas
+
+Entre com a senha principal e use a seção **Senhas**, no fim da página. Para a principal, basta a atual e a nova. Mudar a senha não desconecta quem já entrou.
+
 ## Senha de visualização
 
 1. Crie um segundo token fine-grained, só para o repositório `guiadelives`, com **Contents: Read-only**.

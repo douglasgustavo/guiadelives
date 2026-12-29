@@ -465,6 +465,10 @@ $('#botao-visao').addEventListener('click', () => {
   abrirDialogo($('#dialogo-visao'));
 });
 
+$('#botao-principal').addEventListener('click', () => {
+  abrirDialogo($('#dialogo-principal'));
+});
+
 for (const botao of document.querySelectorAll('[data-fechar]')) {
   botao.addEventListener('click', () => botao.closest('dialog').close());
 }
@@ -520,6 +524,26 @@ aoEnviar('#form-configurar', '#erro-configurar', async (form) => {
   config = novaConfig;
   entrar({ papel: 'editor', token, chave, leitura });
   await carregarItens();
+});
+
+aoEnviar('#form-principal', '#erro-principal', async (form) => {
+  const atual = form.atual.value;
+  const senha = form.senha.value;
+  if (senha !== form.confirmacao.value) throw new Error('As senhas não são iguais.');
+
+  const anterior = await lerArquivo('config.json');
+  const antiga = anterior.conteudo;
+  const comVisao = antiga.v === 2;
+  const aberto = await tentar(comVisao ? antiga.editor : antiga, atual);
+  if (!aberto) throw new Error('Senha principal atual incorreta.');
+  if (comVisao && await tentar(antiga.visao, senha)) throw new Error('Use uma senha diferente da de visualização.');
+
+  // O conteúdo guardado no pacote não muda, só a senha que o abre.
+  const pacote = await cifrar(aberto, senha);
+  const novaConfig = comVisao ? { ...antiga, editor: pacote } : pacote;
+  await gravarArquivo('config.json', novaConfig, anterior.sha, 'Muda a senha principal');
+  config = novaConfig;
+  avisar('Senha principal alterada.');
 });
 
 /** Um token de leitura não consegue criar objetos no repositório. */
