@@ -23,8 +23,8 @@
     <p id="aviso" class="aviso" role="status" aria-live="polite" hidden></p>
 
     <div class="resumo">
-      <p class="resumo-item pendente"><strong id="resumo-pendentes">0</strong> <span>pendentes</span></p>
-      <p class="resumo-item concluido"><strong id="resumo-concluidos">0</strong> <span>concluídas</span></p>
+      <button type="button" class="resumo-item pendente" data-lista="pendentes" aria-pressed="true"><strong id="resumo-pendentes">0</strong> <span>pendentes</span></button>
+      <button type="button" class="resumo-item concluido" data-lista="concluidos" aria-pressed="false"><strong id="resumo-concluidos">0</strong> <span>concluídas</span></button>
     </div>
 
     <button type="button" id="botao-nova" class="botao primario so-celular" aria-controls="form-item" hidden>+ Nova live</button>
@@ -49,12 +49,12 @@
       </div>
     </form>
 
-    <div class="colunas">
-      <section aria-labelledby="h-pendentes">
+    <div class="colunas" data-mostrar="pendentes">
+      <section class="secao-pendentes" aria-labelledby="h-pendentes">
         <h2 id="h-pendentes">Pendentes <span class="contador" id="total-pendentes">0</span></h2>
         <ul id="lista-pendentes" class="lista"></ul>
       </section>
-      <section aria-labelledby="h-concluidos">
+      <section class="secao-concluidos" aria-labelledby="h-concluidos">
         <h2 id="h-concluidos">Concluídas <span class="contador" id="total-concluidos">0</span></h2>
         <ul id="lista-concluidos" class="lista concluidas"></ul>
       </section>

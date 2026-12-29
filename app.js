@@ -180,7 +180,28 @@ function botaoAcao(texto, titulo, acao, classe = '') {
   });
 }
 
-function criarItem(item) {
+/** Pendentes na ordem escolhida; itens novos entram no topo. */
+function ordenarPendentes(lista) {
+  // Itens antigos não têm "posicao": a ordem em que foram salvos indica quais são mais recentes.
+  return lista.map((item, indice) => ({ item, peso: item.posicao ?? indice }))
+    .filter(({ item }) => !item.concluidoEm)
+    .sort((a, b) => b.peso - a.peso)
+    .map(({ item }) => item);
+}
+
+/** Troca um pendente de lugar com o vizinho (-1 sobe, 1 desce). */
+function mover(id, passo) {
+  return alterar((lista) => {
+    const ordem = ordenarPendentes(lista).map((i) => i.id);
+    const de = ordem.indexOf(id);
+    const para = de + passo;
+    if (de < 0 || para < 0 || para >= ordem.length) return lista;
+    [ordem[de], ordem[para]] = [ordem[para], ordem[de]];
+    return lista.map((i) => (ordem.includes(i.id) ? { ...i, posicao: ordem.length - ordem.indexOf(i.id) } : i));
+  }, 'Muda a ordem');
+}
+
+function criarItem(item, indice, todos) {
   const meta = elemento('p', { className: 'item-meta' });
   if (item.quando) meta.append(elemento('span', { textContent: formatarDia(item.quando) }));
   if (linkSeguro(item.link)) {
@@ -198,6 +219,10 @@ function criarItem(item) {
       (lista) => lista.map((i) => (i.id === item.id ? { ...i, concluidoEm: concluido ? null : new Date().toISOString() } : i)),
       concluido ? 'Reabre item' : 'Conclui item',
     )),
+    ...(concluido ? [] : [
+      Object.assign(botaoAcao('↑ Subir', item.titulo, () => mover(item.id, -1)), { disabled: indice === 0 }),
+      Object.assign(botaoAcao('↓ Descer', item.titulo, () => mover(item.id, 1)), { disabled: indice === todos.length - 1 }),
+    ]),
     botaoAcao('Editar', item.titulo, () => editar(item)),
     botaoAcao('Excluir', item.titulo, () => {
       if (!confirm(`Excluir "${item.titulo}"?`)) return;
@@ -216,9 +241,7 @@ function preencher(lista, contador, dados, textoVazio) {
 }
 
 function desenhar() {
-  // Pendentes: as com data mais próxima primeiro; sem data, no fim.
-  const pendentes = itens.filter((i) => !i.concluidoEm)
-    .sort((a, b) => (a.quando || '9999').localeCompare(b.quando || '9999'));
+  const pendentes = ordenarPendentes(itens);
   const concluidos = itens.filter((i) => i.concluidoEm)
     .sort((a, b) => b.concluidoEm.localeCompare(a.concluidoEm));
   preencher('#lista-pendentes', '#total-pendentes', pendentes, 'Nenhuma live pendente.');
@@ -351,7 +374,7 @@ formItem.addEventListener('submit', async (evento) => {
 
   const campos = { titulo, link, quando: formItem.quando.value, descricao: formItem.descricao.value.trim() };
   const id = editando;
-  const novo = { id: crypto.randomUUID(), ...campos, concluidoEm: null };
+  const novo = { id: crypto.randomUUID(), ...campos, concluidoEm: null, posicao: Date.now() };
   const salvou = await alterar(
     (lista) => (id ? lista.map((i) => (i.id === id ? { ...i, ...campos } : i)) : [...lista, novo]),
     id ? 'Edita item' : 'Adiciona item',
@@ -365,6 +388,14 @@ $('#botao-nova').addEventListener('click', () => {
   $('#botao-cancelar').hidden = false;
   formItem.titulo.focus();
 });
+
+// No celular, o indicador tocado escolhe qual lista aparece.
+for (const indicador of document.querySelectorAll('[data-lista]')) {
+  indicador.addEventListener('click', () => {
+    $('.colunas').dataset.mostrar = indicador.dataset.lista;
+    for (const outro of document.querySelectorAll('[data-lista]')) outro.ariaPressed = String(outro === indicador);
+  });
+}
 
 async function carregarItens() {
   const arquivo = await lerArquivo('data.json');

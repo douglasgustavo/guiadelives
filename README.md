@@ -2,6 +2,8 @@
 
 Lista de lives pendentes e concluídas, publicada no GitHub Pages. Qualquer pessoa vê a lista; quem tem a senha pode adicionar, editar, concluir, reabrir e excluir.
 
+Pendentes novas entram no topo, e quem entrou com a senha pode mudar a ordem com **Subir** e **Descer**. Concluídas ficam da mais recente para a mais antiga. No celular, toque em **pendentes** ou **concluídas** no topo para escolher a lista.
+
 A lista se atualiza sozinha: a cada 10 segundos para quem entrou com a senha e a cada 90 segundos para visitantes (limite da API do GitHub), além de quando a aba volta a ser exibida.
 
 Quando uma versão nova do site é publicada, a página recarrega sozinha em cerca de um minuto (sem interromper quem está preenchendo o formulário). Um arquivo novo do site deve entrar na lista `ARQUIVOS` de `atualizacao.js`.
