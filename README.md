@@ -4,7 +4,7 @@ Lista de lives pendentes e concluídas, publicada no GitHub Pages. Há duas senh
 
 Pendentes novas entram no topo, e quem entrou com a senha pode mudar a ordem com **Subir** e **Descer**. Concluídas ficam da mais recente para a mais antiga. No celular, toque em **pendentes** ou **concluídas** no topo para escolher a lista.
 
-A lista se atualiza sozinha a cada 10 segundos e quando a aba volta a ser exibida.
+A lista se atualiza sozinha a cada 5 segundos, só depois do login, e quando a aba volta a ser exibida.
 
 Sem senha, a página não mostra nada.
 

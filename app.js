@@ -10,7 +10,7 @@ const CHAVE_SESSAO = 'guiadelives-sessao-2';
 const MAXIMO_HISTORICO = 300;
 // Atualização automática. Com senha, cada leitura sem novidade responde 304, que não
 // conta no limite do GitHub. Sem token, são só 60 consultas por hora.
-const INTERVALO = 10000;
+const INTERVALO = 5000;
 
 const $ = (seletor) => document.querySelector(seletor);
 const formItem = $('#form-item');
