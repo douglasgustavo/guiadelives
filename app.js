@@ -11,6 +11,7 @@ const MAXIMO_HISTORICO = 300;
 // Atualização automática. Com senha, cada leitura sem novidade responde 304, que não
 // conta no limite do GitHub. Sem token, são só 60 consultas por hora.
 const INTERVALO = 5000;
+const DURACAO_SESSAO = 24 * 60 * 60 * 1000;
 
 const $ = (seletor) => document.querySelector(seletor);
 const formItem = $('#form-item');
@@ -191,7 +192,7 @@ function registro(antes, depois, id, acao) {
  * no meio do caminho, o GitHub rejeita o sha antigo e a alteração é refeita.
  */
 async function alterar(mudanca, acao, id) {
-  if (ocupado || sessao?.papel !== 'editor') return false;
+  if (expirar() || ocupado || sessao?.papel !== 'editor') return false;
   definirOcupado(true);
   avisar('Salvando…');
   try {
@@ -386,9 +387,18 @@ function limparFormulario() {
 }
 
 function entrar(nova) {
-  sessao = nova;
+  sessao = { ...nova, expiraEm: Date.now() + DURACAO_SESSAO };
   sessionStorage.setItem(CHAVE_SESSAO, JSON.stringify(sessao));
   desenhar();
+}
+
+/** Encerra o login com mais de 24 horas. Devolve true se encerrou. */
+function expirar() {
+  if (!sessao || Date.now() < sessao.expiraEm) return false;
+  for (const dialogo of document.querySelectorAll('dialog[open]')) dialogo.close();
+  sair();
+  avisar('Sua sessão expirou. Entre novamente com a senha.');
+  return true;
 }
 
 function sair() {
@@ -643,7 +653,7 @@ function marcarSincronia(texto = `Atualizado às ${hora()}`) {
 /** Busca alterações feitas em outros navegadores e redesenha só se algo mudou. */
 async function atualizar() {
   // Sem senha não há nada a buscar.
-  if (!sessao || document.hidden || ocupado || consultando) return;
+  if (expirar() || !sessao || document.hidden || ocupado || consultando) return;
   consultando = true;
   ultimaConsulta = Date.now();
   const antes = versao;
@@ -664,6 +674,7 @@ async function atualizar() {
 
 function agendarAtualizacao() {
   setInterval(atualizar, INTERVALO);
+  setInterval(expirar, INTERVALO); // vale mesmo com a aba em segundo plano
   // Ao voltar para a aba ou para o aplicativo, atualiza logo.
   const aoVoltar = () => {
     if (Date.now() - ultimaConsulta >= 5000) atualizar();
@@ -676,6 +687,9 @@ function agendarAtualizacao() {
 
 async function iniciar() {
   ultimaConsulta = Date.now();
+  // Logins feitos antes desta regra passam a contar as 24 horas de agora.
+  if (sessao && !sessao.expiraEm) entrar(sessao);
+  const expirou = expirar();
   desenhar();
   avisar('Carregando…');
   try {
@@ -683,7 +697,7 @@ async function iniciar() {
     // Sessão aberta antes de a lista ser protegida não tem a chave.
     if (cifrada() && sessao && !sessao.chave) sair();
     await carregarItens();
-    avisar(config ? '' : 'Ainda não configurado. O dono do repositório deve clicar em "Entrar".');
+    if (!expirou) avisar(config ? '' : 'Ainda não configurado. O dono do repositório deve clicar em "Entrar".');
   } catch (erro) {
     if (erro instanceof ErroChave || erro.status === 401) await bloquear(erro.message);
     else avisar(`Não foi possível carregar a lista. ${erro.message}`, true);
