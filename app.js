@@ -17,7 +17,11 @@ const $ = (seletor) => document.querySelector(seletor);
 const formItem = $('#form-item');
 
 // { papel: 'editor' | 'visao', token, chave (da lista), leitura (token só de leitura) }
-let sessao = JSON.parse(sessionStorage.getItem(CHAVE_SESSAO) || 'null');
+// Fica no localStorage para durar as 24 horas mesmo fechando o navegador.
+let sessao = JSON.parse(localStorage.getItem(CHAVE_SESSAO) || sessionStorage.getItem(CHAVE_SESSAO) || 'null');
+// Passa para o localStorage um login aberto na versão anterior.
+if (sessao) localStorage.setItem(CHAVE_SESSAO, JSON.stringify(sessao));
+sessionStorage.removeItem(CHAVE_SESSAO);
 let config = null;
 let itens = [];
 let historico = [];
@@ -388,7 +392,7 @@ function limparFormulario() {
 
 function entrar(nova) {
   sessao = { ...nova, expiraEm: Date.now() + DURACAO_SESSAO };
-  sessionStorage.setItem(CHAVE_SESSAO, JSON.stringify(sessao));
+  localStorage.setItem(CHAVE_SESSAO, JSON.stringify(sessao));
   desenhar();
 }
 
@@ -403,7 +407,7 @@ function expirar() {
 
 function sair() {
   sessao = null;
-  sessionStorage.removeItem(CHAVE_SESSAO);
+  localStorage.removeItem(CHAVE_SESSAO);
   cacheLeitura.clear();
   // Nada do conteúdo fica na página depois de sair.
   mostrar({});
@@ -683,6 +687,10 @@ function agendarAtualizacao() {
   window.addEventListener('focus', aoVoltar);
   window.addEventListener('pageshow', aoVoltar);
   $('#botao-atualizar').addEventListener('click', atualizar);
+  // Sair em uma aba encerra também as outras abertas neste navegador.
+  window.addEventListener('storage', (evento) => {
+    if (evento.key === CHAVE_SESSAO && !evento.newValue && sessao) sair();
+  });
 }
 
 async function iniciar() {

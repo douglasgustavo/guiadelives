@@ -6,7 +6,7 @@ Pendentes novas entram no topo, e quem entrou com a senha pode mudar a ordem com
 
 A lista se atualiza sozinha a cada 5 segundos, só depois do login, e quando a aba volta a ser exibida.
 
-Sem senha, a página não mostra nada. O login expira depois de 24 horas (ou ao fechar a aba).
+Sem senha, a página não mostra nada. O login dura 24 horas naquele navegador, mesmo fechando-o; em aparelho compartilhado, toque em **Sair**.
 
 Quem entra com a senha principal vê o **Histórico de alterações** (as últimas 300: adições, edições com o antes e o depois, conclusões, exclusões e mudanças de ordem). O histórico não identifica a pessoa.
 
