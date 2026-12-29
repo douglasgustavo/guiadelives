@@ -180,6 +180,7 @@ function criarItem(item) {
   if (item.concluidoEm) meta.append(elemento('span', { textContent: `Concluída em ${formatarData(item.concluidoEm)}` }));
 
   const li = elemento('li', { className: 'item' }, elemento('p', { className: 'item-titulo', textContent: item.titulo }), meta);
+  if (item.descricao) li.append(elemento('div', { className: 'descricao' }, ...markdown(item.descricao)));
   if (!token) return li;
 
   const concluido = Boolean(item.concluidoEm);
@@ -221,6 +222,7 @@ function editar(item) {
   editando = item.id;
   formItem.titulo.value = item.titulo;
   formItem.link.value = item.link || '';
+  formItem.descricao.value = item.descricao || '';
   formItem.quando.value = item.quando || '';
   $('#titulo-form').textContent = 'Editar live';
   $('#botao-salvar').textContent = 'Salvar alterações';
@@ -327,7 +329,7 @@ formItem.addEventListener('submit', async (evento) => {
   if (!titulo) return avisar('Informe um título.', true);
   if (link && !linkSeguro(link)) return avisar('O link deve começar com http:// ou https://', true);
 
-  const campos = { titulo, link, quando: formItem.quando.value };
+  const campos = { titulo, link, quando: formItem.quando.value, descricao: formItem.descricao.value.trim() };
   const id = editando;
   const novo = { id: crypto.randomUUID(), ...campos, concluidoEm: null };
   const salvou = await alterar(

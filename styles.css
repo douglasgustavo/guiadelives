@@ -39,7 +39,7 @@ main { padding-bottom: 3rem; }
 .form-item h2 { margin: 0; }
 .campo { display: grid; gap: .35rem; font-size: .875rem; font-weight: 500; color: var(--suave); }
 
-input {
+input, textarea {
   width: 100%;
   min-height: 44px;
   padding: .5rem .75rem;
@@ -49,6 +49,18 @@ input {
   color: var(--texto);
   font: inherit;
 }
+textarea { resize: vertical; }
+
+.descricao { margin-top: .5rem; overflow-wrap: anywhere; }
+.descricao > * { margin: .5rem 0 0; }
+.descricao h3, .descricao h4, .descricao h5, .descricao h6 { font-size: 1rem; }
+.descricao ul, .descricao ol { padding-left: 1.25rem; }
+.descricao a { color: #fda4af; }
+.descricao code { padding: 0 .25rem; border-radius: 4px; background: var(--campo); }
+.descricao pre { padding: .75rem; border-radius: 8px; background: var(--campo); overflow-x: auto; }
+.descricao pre code { padding: 0; }
+.descricao blockquote { padding-left: .75rem; border-left: 3px solid var(--borda); color: var(--suave); }
+.descricao blockquote > * { margin: 0; }
 
 :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 

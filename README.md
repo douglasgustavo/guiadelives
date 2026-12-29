@@ -2,6 +2,8 @@
 
 Lista de lives pendentes e concluídas, publicada no GitHub Pages. Qualquer pessoa vê a lista; quem tem a senha pode adicionar, editar, concluir, reabrir e excluir.
 
+A descrição de cada live aceita Markdown: títulos, negrito, itálico, riscado, listas, citações, código, linhas divisórias e links. HTML é exibido como texto, e imagens aparecem como link.
+
 ## Publicação
 
 1. Envie o código para a branch `main`.

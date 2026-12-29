@@ -33,6 +33,9 @@
       <label class="campo">Data e hora (opcional)
         <input name="quando" type="datetime-local">
       </label>
+      <label class="campo largo">Descrição (opcional, aceita Markdown)
+        <textarea name="descricao" rows="5" maxlength="5000" placeholder="**negrito**, *itálico*, - lista, [link](https://...)"></textarea>
+      </label>
       <div class="acoes-form">
         <button type="submit" class="botao primario" id="botao-salvar">Adicionar</button>
         <button type="button" class="botao secundario" id="botao-cancelar" hidden>Cancelar</button>
@@ -87,6 +90,7 @@
     </form>
   </dialog>
 
+  <script src="markdown.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
