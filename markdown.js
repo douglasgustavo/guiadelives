@@ -3,9 +3,35 @@
 // Markdown básico, montado nó a nó no DOM. Nunca usa innerHTML: qualquer HTML
 // digitado aparece como texto, o que protege o token guardado no navegador.
 
-const MD_EM_LINHA = /\\([\\`*_~[\]()#>.!+-])|`([^`]+)`|(!)?\[([^\]]*)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)\)|(https?:\/\/[^\s<>]*[^\s<>.,;:!?)\]])|\*\*(\S(?:.*?\S)?)\*\*|(?<!\w)__(\S(?:.*?\S)?)__(?!\w)|~~(\S(?:.*?\S)?)~~|\*(\S(?:.*?\S)?)\*|(?<!\w)_(\S(?:.*?\S)?)_(?!\w)/;
+const MD_EM_LINHA = /\\([\\`*_~[\]()#>.!+|-])|`([^`]+)`|(!)?\[([^\]]*)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)\)|(https?:\/\/[^\s<>]*[^\s<>.,;:!?)\]])|\*\*(\S(?:.*?\S)?)\*\*|(?<!\w)__(\S(?:.*?\S)?)__(?!\w)|~~(\S(?:.*?\S)?)~~|\*(\S(?:.*?\S)?)\*|(?<!\w)_(\S(?:.*?\S)?)_(?!\w)/;
 
 const MD_BLOCO = /^\s*(```|#{1,6}\s|>|[-*+]\s|\d+[.)]\s|([-*_])(\s*\2){2,}\s*$)/;
+
+// Linha que separa o cabeçalho de uma tabela do corpo: | --- | :---: |
+const MD_DIVISOR = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+
+const mdEhTabela = (linhas, i) => linhas[i].includes('|') && (linhas[i + 1] || '').includes('|') && MD_DIVISOR.test(linhas[i + 1]);
+
+/** Separa as células; "\|" é uma barra dentro da célula. */
+const mdCelulas = (linha) => linha.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '')
+  .split(/(?<!\\)\|/).map((celula) => celula.trim());
+
+function mdTabela(cabecalho, divisor, corpo) {
+  const alinhamentos = mdCelulas(divisor).map((c) => (c.endsWith(':') ? (c.startsWith(':') ? 'center' : 'right') : ''));
+  const colunas = mdCelulas(cabecalho);
+  // Toda linha fica com o número de colunas do cabeçalho.
+  const linha = (tag, celulas) => mdNo('tr', colunas.map((_, n) => {
+    const no = mdNo(tag, mdEmLinha(celulas[n] || ''));
+    if (alinhamentos[n]) no.style.textAlign = alinhamentos[n];
+    return no;
+  }));
+  const tabela = mdNo('table', [
+    mdNo('thead', [linha('th', colunas)]),
+    mdNo('tbody', corpo.map((l) => linha('td', mdCelulas(l)))),
+  ]);
+  // A caixa permite rolar para o lado no celular.
+  return mdNo('div', [tabela], { className: 'tabela', tabIndex: 0 });
+}
 
 function mdNo(tag, filhos = [], propriedades = {}) {
   const no = Object.assign(document.createElement(tag), propriedades);
@@ -55,6 +81,11 @@ function markdown(texto) {
     let achado;
     if (!linha.trim()) {
       i++;
+    } else if (mdEhTabela(linhas, i)) {
+      const corpo = [];
+      const divisor = linhas[i + 1];
+      for (i += 2; i < linhas.length && linhas[i].includes('|'); i++) corpo.push(linhas[i]);
+      blocos.push(mdTabela(linha, divisor, corpo));
     } else if (/^\s*```/.test(linha)) {
       const codigo = [];
       for (i++; i < linhas.length && !/^\s*```/.test(linhas[i]); i++) codigo.push(linhas[i]);
@@ -79,7 +110,7 @@ function markdown(texto) {
       do {
         if (paragrafo.length) paragrafo.push(mdNo('br'));
         paragrafo.push(...mdEmLinha(linhas[i++].trim()));
-      } while (i < linhas.length && linhas[i].trim() && !MD_BLOCO.test(linhas[i]));
+      } while (i < linhas.length && linhas[i].trim() && !MD_BLOCO.test(linhas[i]) && !mdEhTabela(linhas, i));
       blocos.push(mdNo('p', paragrafo));
     }
   }

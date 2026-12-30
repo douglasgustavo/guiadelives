@@ -106,6 +106,10 @@ main.bloqueado > :not(#aviso, #bloqueio) { display: none !important; }
 .tags { margin-top: .75rem; }
 .tag { min-height: 40px; max-width: 100%; padding: .25rem .9rem; border: 1px solid var(--borda); border-radius: 99px; background: var(--campo); color: var(--texto); font: 500 .85rem Inter, system-ui, sans-serif; overflow-wrap: anywhere; cursor: pointer; }
 .tag[aria-pressed="true"] { background: var(--texto); border-color: var(--texto); color: var(--fundo); }
+.descricao .tabela { max-width: 100%; overflow-x: auto; }
+.descricao table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.descricao th, .descricao td { min-width: 6rem; padding: .4rem .6rem; border: 1px solid #ffffff33; text-align: left; vertical-align: top; }
+.descricao th { background: #0006; font-weight: 600; }
 .colunas { display: grid; gap: 2rem; }
 .contador { display: inline-block; min-width: 2.5rem; margin-left: .25rem; padding: .1rem .75rem; border-radius: 99px; background: var(--campo); color: var(--texto); font-size: 1.25rem; text-align: center; }
 #h-pendentes, #h-concluidos { font-size: 1.35rem; }

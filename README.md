@@ -14,7 +14,7 @@ Quem entra com a senha principal vê o **Histórico de alterações** (as últim
 
 Quando uma versão nova do site é publicada, a página recarrega sozinha em cerca de um minuto (sem interromper quem está preenchendo o formulário). Um arquivo novo do site deve entrar na lista `ARQUIVOS` de `atualizacao.js`.
 
-A descrição de cada live aceita Markdown: títulos, negrito, itálico, riscado, listas, citações, código, linhas divisórias e links. HTML é exibido como texto. Imagens (`![texto](https://...)`) aparecem no cartão, só de endereços `https`; o site que hospeda a imagem vê o IP de quem abre a página.
+A descrição de cada live aceita Markdown: títulos, negrito, itálico, riscado, tabelas, listas, citações, código, linhas divisórias e links. HTML é exibido como texto. Imagens (`![texto](https://...)`) aparecem no cartão, só de endereços `https`; o site que hospeda a imagem vê o IP de quem abre a página.
 
 ## Publicação
 
