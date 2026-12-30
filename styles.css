@@ -111,6 +111,13 @@ main.bloqueado > :not(#aviso, #bloqueio) { display: none !important; }
 .descricao table { width: 100%; border-collapse: collapse; font-size: .9rem; }
 .descricao th, .descricao td { min-width: 6rem; padding: .4rem .6rem; border: 1px solid #ffffff33; text-align: left; vertical-align: top; }
 .descricao th { background: #0006; font-weight: 600; }
+.item { cursor: pointer; }
+.item-cabecalho { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .25rem .75rem; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.item-cabecalho .item-titulo, .item-cabecalho .item-meta { grid-column: 1; display: flex; flex-wrap: wrap; margin: 0; }
+.item-cabecalho::after { content: ""; grid-column: 2; grid-row: 1; align-self: center; width: .55rem; height: .55rem; border: solid var(--texto); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.item-cabecalho[aria-expanded="true"]::after { transform: rotate(-135deg); }
+.item-conteudo { cursor: auto; margin-top: .75rem; padding-top: .25rem; border-top: 1px solid #ffffff26; }
+.concluidas .item-cabecalho .item-titulo { text-decoration: line-through; }
 .colunas { display: grid; gap: 2rem; }
 .contador { display: inline-block; min-width: 2.5rem; margin-left: .25rem; padding: .1rem .75rem; border-radius: 99px; background: var(--campo); color: var(--texto); font-size: 1.25rem; text-align: center; }
 #h-pendentes, #h-concluidos { font-size: 1.35rem; }

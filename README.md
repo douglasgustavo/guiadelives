@@ -2,6 +2,8 @@
 
 Lista de lives pendentes e concluídas, publicada no GitHub Pages. Há duas senhas: a **principal** edita e a de **visualização** só permite ver. Quem tem a principal pode adicionar, editar, concluir, reabrir e excluir.
 
+Os cartões ficam fechados, mostrando título, sugestão, data de adição e tags; toque para ver o conteúdo e os botões.
+
 Cada cartão pode ter **tags** (separadas por vírgula). Toque em uma ou mais tags, no topo ou no cartão, para ver só os cartões que têm todas elas; toque de novo para desmarcar, ou em **Todos** para voltar. A barra de tags rola para os lados.
 
 Pendentes novas entram no topo, e quem entrou com a senha pode mudar a ordem com **Subir** e **Descer**. Concluídas ficam da mais recente para a mais antiga. No celular, toque em **pendentes** ou **concluídas** no topo para escolher a lista.

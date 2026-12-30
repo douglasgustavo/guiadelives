@@ -25,6 +25,7 @@ sessionStorage.removeItem(CHAVE_SESSAO);
 let config = null;
 let itens = [];
 let historico = [];
+const abertos = new Set(); // cartões expandidos, para continuarem abertos ao atualizar
 const filtro = new Set(); // tags escolhidas (minúsculas); vazio mostra todos os cartões
 const cacheLeitura = new Map(); // nome do arquivo -> { etag, chave, valor }
 let editando = null;
@@ -335,21 +336,40 @@ function mover(id, outroId) {
 }
 
 function criarItem(item, indice, todos) {
+  // Fechado, o cartão mostra só título, sugestão, data de adição e tags.
+  const resumo = elemento('span', { className: 'item-meta' });
+  if (item.sugeridoPor) resumo.append(elemento('span', { textContent: `Sugerido por: ${item.sugeridoPor}` }));
+  if (item.criadoEm) resumo.append(elemento('span', { textContent: `Adicionado em ${formatarDataHora(item.criadoEm)}` }));
+
+  const conteudo = elemento('div', { className: 'item-conteudo', id: `conteudo-${item.id}`, hidden: !abertos.has(item.id) });
+  const cabecalho = elemento('button', { type: 'button', className: 'item-cabecalho' },
+    elemento('span', { className: 'item-titulo', textContent: item.titulo }), resumo);
+  cabecalho.setAttribute('aria-controls', conteudo.id);
+  cabecalho.ariaExpanded = String(!conteudo.hidden);
+
   const meta = elemento('p', { className: 'item-meta' });
-  if (item.sugeridoPor) meta.append(elemento('span', { textContent: `Sugerido por: ${item.sugeridoPor}` }));
-  if (item.criadoEm) meta.append(elemento('span', { textContent: `Adicionado em ${formatarDataHora(item.criadoEm)}` }));
   if (linkSeguro(item.link)) {
     meta.append(elemento('a', { href: item.link, target: '_blank', rel: 'noopener noreferrer', textContent: 'Abrir link' }));
   }
   if (item.concluidoEm) meta.append(elemento('span', { textContent: `Concluída em ${formatarData(item.concluidoEm)}` }));
+  conteudo.append(meta);
+  if (item.descricao) conteudo.append(elemento('div', { className: 'descricao' }, ...markdown(item.descricao)));
 
-  const li = elemento('li', { className: 'item' }, elemento('p', { className: 'item-titulo', textContent: item.titulo }), meta);
+  const li = elemento('li', { className: 'item' }, cabecalho);
   if (item.tags?.length) li.append(elemento('div', { className: 'tags' }, ...item.tags.map((t) => botaoTag(t))));
-  if (item.descricao) li.append(elemento('div', { className: 'descricao' }, ...markdown(item.descricao)));
+  li.append(conteudo);
+  // O toque no cartão abre e fecha; dentro do conteúdo aberto, não.
+  li.addEventListener('click', (evento) => {
+    if (conteudo.contains(evento.target) || evento.target.closest('.tag')) return;
+    conteudo.hidden = !conteudo.hidden;
+    cabecalho.ariaExpanded = String(!conteudo.hidden);
+    if (conteudo.hidden) abertos.delete(item.id);
+    else abertos.add(item.id);
+  });
   if (sessao?.papel !== 'editor') return li;
 
   const concluido = Boolean(item.concluidoEm);
-  li.append(elemento('div', { className: 'acoes-form' },
+  conteudo.append(elemento('div', { className: 'acoes-form' },
     botaoAcao(concluido ? 'Reabrir' : 'Concluir', item.titulo, () => alterar(
       (lista) => lista.map((i) => (i.id === item.id ? { ...i, concluidoEm: concluido ? null : new Date().toISOString() } : i)),
       concluido ? 'Reabriu' : 'Concluiu', item.id,
@@ -466,6 +486,7 @@ function sair() {
   localStorage.removeItem(CHAVE_SESSAO);
   cacheLeitura.clear();
   // Nada do conteúdo fica na página depois de sair.
+  abertos.clear();
   mostrar({});
   limparFormulario();
   desenhar();
