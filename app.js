@@ -25,7 +25,7 @@ sessionStorage.removeItem(CHAVE_SESSAO);
 let config = null;
 let itens = [];
 let historico = [];
-let filtro = ''; // tag escolhida; vazio mostra todos os cartões
+const filtro = new Set(); // tags escolhidas (minúsculas); vazio mostra todos os cartões
 const cacheLeitura = new Map(); // nome do arquivo -> { etag, chave, valor }
 let editando = null;
 let ocupado = false;
@@ -287,22 +287,31 @@ function lerTags(texto) {
 
 const temTag = (item, tag) => (item.tags || []).some((t) => t.toLowerCase() === tag.toLowerCase());
 
+/** O cartão precisa ter todas as tags escolhidas. */
+const passaNoFiltro = (item) => [...filtro].every((tag) => temTag(item, tag));
+
+/** Marca ou desmarca a tag; sem tag, limpa o filtro. */
 function filtrarPor(tag) {
-  filtro = tag;
+  const chave = tag.toLowerCase();
+  if (!tag) filtro.clear();
+  else if (!filtro.delete(chave)) filtro.add(chave);
   desenhar();
 }
 
 function botaoTag(tag, rotulo = tag) {
   return elemento('button', {
     type: 'button', className: 'tag', textContent: rotulo,
-    ariaPressed: String(tag.toLowerCase() === filtro.toLowerCase()), onclick: () => filtrarPor(tag),
+    ariaPressed: String(tag ? filtro.has(tag.toLowerCase()) : !filtro.size), onclick: () => filtrarPor(tag),
   });
 }
 
 function desenharTags(visiveis) {
   const todas = lerTodasTags(visiveis);
-  $('#filtro-tags').hidden = !todas.length;
-  $('#filtro-tags').replaceChildren(...(todas.length ? [botaoTag('', 'Todos'), ...todas.map((t) => botaoTag(t))] : []));
+  const barra = $('#filtro-tags');
+  const rolagem = barra.scrollLeft; // redesenhar não pode voltar a barra para o começo
+  barra.hidden = !todas.length;
+  barra.replaceChildren(...(todas.length ? [botaoTag('', 'Todos'), ...todas.map((t) => botaoTag(t))] : []));
+  barra.scrollLeft = rolagem;
 }
 
 function lerTodasTags(lista) {
@@ -389,15 +398,16 @@ function desenhar() {
   const editor = sessao?.papel === 'editor';
   $('main').classList.toggle('bloqueado', bloqueado);
   $('#bloqueio').hidden = !bloqueado;
-  // A tag filtrada pode ter sido removida (ou a página bloqueada).
-  if (filtro && (bloqueado || !itens.some((i) => temTag(i, filtro)))) filtro = '';
+  // Uma tag escolhida pode ter sido removida (ou a página bloqueada).
+  for (const tag of [...filtro]) {
+    if (bloqueado || !itens.some((i) => temTag(i, tag))) filtro.delete(tag);
+  }
   desenharTags(bloqueado ? [] : itens);
-  const passa = (item) => !filtro || temTag(item, filtro);
-  const pendentes = bloqueado ? [] : ordenarPendentes(itens).filter(passa);
-  const concluidos = bloqueado ? [] : itens.filter((i) => i.concluidoEm && passa(i))
+  const pendentes = bloqueado ? [] : ordenarPendentes(itens).filter(passaNoFiltro);
+  const concluidos = bloqueado ? [] : itens.filter((i) => i.concluidoEm && passaNoFiltro(i))
     .sort((a, b) => b.concluidoEm.localeCompare(a.concluidoEm));
-  preencher('#lista-pendentes', '#total-pendentes', pendentes, 'Nenhuma live pendente.');
-  preencher('#lista-concluidos', '#total-concluidos', concluidos, 'Nenhuma live concluída ainda.');
+  preencher('#lista-pendentes', '#total-pendentes', pendentes, filtro.size ? 'Nenhuma live pendente com essas tags.' : 'Nenhuma live pendente.');
+  preencher('#lista-concluidos', '#total-concluidos', concluidos, filtro.size ? 'Nenhuma live concluída com essas tags.' : 'Nenhuma live concluída ainda.');
   $('#resumo-pendentes').textContent = pendentes.length;
   $('#resumo-concluidos').textContent = concluidos.length;
   formItem.hidden = !editor;
@@ -673,7 +683,7 @@ formItem.addEventListener('submit', async (evento) => {
   if (salvou) {
     limparFormulario();
     // Não esconde o cartão que acabou de ser salvo.
-    if (filtro && !temTag(campos, filtro)) filtrarPor('');
+    if (!passaNoFiltro(campos)) filtrarPor('');
   }
 });
 
